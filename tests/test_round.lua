@@ -109,4 +109,16 @@ test("puzzle generator solutions and invalid path rejection",function()
     local b={size=3,pairs={{id="a",a={x=1,y=1},b={x=2,y=1}}}}
     assert(P.Validate(b,{a={{x=1,y=1},{x=2,y=1}}})) -- unused cells allowed
 end)
+test("gamemode metadata preserves existing map categories",function()
+    local metadata=read_source("gamemodes/run_quest/run_quest.txt")
+    local patterns=assert(metadata:match('"maps"%s*"([^"]*)"'),"maps metadata missing")
+    -- GMod getmaps.lua applies these patterns globally, even when Sandbox is selected.
+    -- A mode may claim its own future rq_* maps, but must leave existing maps alone.
+    for pattern in patterns:gmatch("[^|]+") do
+        for _,name in ipairs({"gm_construct","gm_flatgrass","gm_flux","gm_novenka","gmod_test",
+            "phys_test","ttt_test","de_dust2","custom_user_map"}) do
+            assert(not name:find(pattern),"Run Quest stole a map category: "..name)
+        end
+    end
+end)
 print("Pure Lua regression groups: "..count.." OK")

@@ -3,7 +3,7 @@
     "base" "sandbox"
     "title" "Run Quest"
     "menusystem" "1"
-    "maps" "^"
+    "maps" ""
     "category" "horror"
     "workshopid" ""
 }
