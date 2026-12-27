@@ -48,6 +48,7 @@ function Items.GetCatalog()
         local data = stored.t or stored
         if data.Spawnable then add("entities", class, data) end
     end
+    add("weapons","weapon_rq_radar",{PrintName="Радар Run Quest",WorldModel="models/weapons/w_slam.mdl",Category="Run Quest"})
     for name, path in pairs(player_manager and player_manager.AllValidModels and player_manager.AllValidModels() or {}) do
         addModel(path, name)
     end

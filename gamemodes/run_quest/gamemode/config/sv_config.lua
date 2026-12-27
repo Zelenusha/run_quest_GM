@@ -45,10 +45,15 @@ function C.ListPresets()
     table.sort(out)
     return out
 end
-function C.SavePreset(name)
+function C.SavePreset(name,draft)
     local path = filename(name)
     if not path then return false, "Имя пресета: латиница, цифры, _ или -, до 48 знаков" end
-    local settings, err = C.Get()
+    local settings, err
+    if draft~=nil then
+        local errors
+        settings,errors=RQ.Schema.Validate(draft)
+        err=not settings and table.concat(errors,"; ") or nil
+    else settings,err=C.Get() end
     if not settings then return false, err end
     local data = {schemaVersion=1, name=name, settings=settings}
     local json = util.TableToJSON(data, true)
@@ -59,7 +64,9 @@ function C.SavePreset(name)
     if file.Exists(path, "DATA") then file.Write(backup, file.Read(path, "DATA")) end
     file.Delete(path)
     file.Rename(temporary, path)
-    return file.Read(path, "DATA") == json, "Пресет сохранён: " .. name
+    if file.Read(path,"DATA")~=json then return false,"Не удалось завершить запись пресета" end
+    if draft~=nil then C.Apply(settings) end
+    return true, (draft~=nil and "Пресет сохранён и применён: " or "Пресет сохранён: ") .. name
 end
 function C.LoadPreset(name)
     local path = filename(name)

@@ -7,18 +7,19 @@ concommand.Add("rq_settings",function()
     local frame=vgui.Create("DFrame"); window=frame
     frame:SetSize(math.min(1080,ScrW()-40),math.min(800,ScrH()-40)); frame:Center(); frame:SetTitle("Run Quest — настройки сервера"); frame:MakePopup()
     local bottom=vgui.Create("DPanel",frame); bottom:Dock(BOTTOM); bottom:SetTall(106)
-    local info=vgui.Create("DLabel",bottom); info:Dock(TOP); info:SetTall(24); info:SetText("Изменения применяются между раундами. Сначала примените настройки, затем сохраняйте пресет.")
+    local info=vgui.Create("DLabel",bottom); info:Dock(TOP); info:SetTall(24); info:SetText("Настройки применяются между раундами. Сохранение пресета и запуск также применяют выбранные значения.")
     info:SetTextColor(Color(30,35,40))
     local buttons=vgui.Create("DPanel",bottom); buttons:Dock(TOP); buttons:SetTall(32)
     local controls={}; local settings=table.Copy(RQ.ClientState.config or RQ.Schema.Defaults())
     local function button(parent,text,fn)
         local b=vgui.Create("DButton",parent); b:Dock(LEFT); b:SetWide(160); b:SetText(text); b.DoClick=fn; return b
     end
-    button(buttons,"Применить",function()
+    local function readDraft()
         local data={}
         for _,f in ipairs(RQ.Schema.Fields) do
             local ctl=controls[f.key]
-            if f.kind=="boolean" then data[f.key]=ctl:GetChecked()
+            if ctl.GetRQValue then data[f.key]=ctl:GetRQValue()
+            elseif f.kind=="boolean" then data[f.key]=ctl:GetChecked()
             elseif f.kind=="number" then data[f.key]=tonumber(ctl:GetValue())
             elseif f.kind=="enum" then data[f.key]=ctl.RQValue
             elseif f.kind=="list" then data[f.key]=util.JSONToTable(ctl:GetValue()) or false
@@ -26,24 +27,47 @@ concommand.Add("rq_settings",function()
         end
         local valid,errors=RQ.Schema.Validate(data)
         if not valid then Derma_Message(table.concat(errors,"\n"),"Ошибка","OK"); return end
-        RQ.SendAction("config_apply",{settings=valid})
+        return valid
+    end
+    button(buttons,"Применить",function()
+        local draft=readDraft(); if draft then RQ.SendAction("config_apply",{settings=draft}) end
     end)
-    button(buttons,"Включить / ждать F4",function() RQ.SendAction("round_enable") end)
+    button(buttons,"Включить / ждать F4",function()
+        local draft=readDraft(); if draft then RQ.SendAction("round_enable",{settings=draft}) end
+    end)
     button(buttons,"Остановить",function() RQ.SendAction("round_stop") end)
     button(buttons,"Неуязвимый монстр",function() RQ.SendAction("monster_invulnerable",{enabled=true}) end)
     local presets=vgui.Create("DPanel",bottom); presets:Dock(TOP); presets:SetTall(32)
     local name=vgui.Create("DTextEntry",presets); name:Dock(LEFT); name:SetWide(200); name:SetPlaceholderText("Имя пресета: latin_123")
-    button(presets,"Сохранить пресет",function() RQ.SendAction("preset_save",{name=name:GetValue()}) end)
+    button(presets,"Сохранить пресет",function()
+        local draft=readDraft(); if draft then RQ.SendAction("preset_save",{name=name:GetValue(),settings=draft}) end
+    end)
     button(presets,"Загрузить пресет",function() RQ.SendAction("preset_load",{name=name:GetValue()}); frame:Close() end)
     local sheet=vgui.Create("DPropertySheet",frame); sheet:Dock(FILL)
     local groups={}
     for _,f in ipairs(RQ.Schema.Fields) do
+        if f.editor~="equipment" then
         if not groups[f.group] then local scroll=vgui.Create("DScrollPanel",sheet); groups[f.group]=scroll; sheet:AddSheet(f.group,scroll) end
         local row=vgui.Create("DPanel",groups[f.group]); row:Dock(TOP); row:DockMargin(4,4,4,0); row:SetTall(f.kind=="list" and 116 or 56)
         local label=vgui.Create("DLabel",row); label:Dock(TOP); label:SetTall(22); label:SetText(f.label)
         label:SetTextColor(Color(30,35,40))
         local ctl
-        if f.kind=="boolean" then ctl=vgui.Create("DCheckBox",row); ctl:SetValue(settings[f.key] and 1 or 0)
+        if f.key=="radar_targets" then
+            row:SetTall(136); ctl=vgui.Create("DPanel",row)
+            local choices={cargo="Предметы задания",generator="Генераторы",monster="Монстр",evacuation="Эвакуация"}
+            local checkboxes={}; local selected={}
+            for _,kind in ipairs(settings.radar_targets or {}) do selected[kind]=true end
+            for _,kind in ipairs({"cargo","generator","monster","evacuation"}) do
+                local checkbox=vgui.Create("DCheckBoxLabel",ctl); checkbox:Dock(TOP); checkbox:SetTall(26)
+                checkbox:SetText(choices[kind]); checkbox:SetTextColor(Color(30,35,40)); checkbox:SetValue(selected[kind] and 1 or 0)
+                checkboxes[kind]=checkbox
+            end
+            ctl.GetRQValue=function()
+                local out={}
+                for _,kind in ipairs({"cargo","generator","monster","evacuation"}) do if checkboxes[kind]:GetChecked() then out[#out+1]=kind end end
+                return out
+            end
+        elseif f.kind=="boolean" then ctl=vgui.Create("DCheckBox",row); ctl:SetValue(settings[f.key] and 1 or 0)
         elseif f.kind=="enum" then
             ctl=vgui.Create("DComboBox",row); ctl.RQValue=settings[f.key]
             for _,choice in ipairs(f.choices) do ctl:AddChoice(choice,choice,choice==settings[f.key]) end
@@ -55,6 +79,13 @@ concommand.Add("rq_settings",function()
             if f.kind=="list" then ctl:SetMultiline(true); ctl:SetValue(util.TableToJSON(settings[f.key],true)) else ctl:SetValue(settings[f.key]) end
         end
         ctl:Dock(FILL); controls[f.key]=ctl
+        end
+    end
+    local equipment=RQ.CreateEquipmentEditor(sheet,settings)
+    sheet:AddSheet("Снаряжение",equipment)
+    for _,key in ipairs({"runner_loadout","sf_loadout","world_items"}) do
+        local valueKey=key
+        controls[key]={GetRQValue=function() return equipment:GetValue(valueKey) end}
     end
     local catalog=vgui.Create("DPanel",sheet); sheet:AddSheet("Каталог / помощь",catalog)
     local help=vgui.Create("DTextEntry",catalog); help:Dock(FILL); help:SetMultiline(true); help:SetEditable(false)
@@ -62,16 +93,17 @@ concommand.Add("rq_settings",function()
         if not IsValid(help) then return end
         local text={"Ручная расстановка (в консоли):","rq_point evacuation / dropoff / sf_spawn / runner_spawn / monster_spawn / safe_zone",
             "rq_place cargo | generator | world [class]","rq_layout_save default   /   rq_layout_load default",
-            "Снаряжение JSON: [{\"class\":\"weapon_smg1\",\"ammo\":90}]",
-            "Предметы карты JSON: [{\"class\":\"item_battery\",\"count\":4,\"respawn\":30}]",""}
+            "Снаряжение выбирается во вкладке «Снаряжение»: поиск слева, выбранный набор справа.",
+            "Двойной щелчок по предмету добавляет его. Патроны, количество и возрождение меняются в карточке предмета.",""}
         local cat=snapshot.catalog or {}
         text[#text+1]="Пресеты: "..table.concat(cat.presets or {},", ")
-        for _,kind in ipairs({"weapons","entities","models","providers"}) do
-            text[#text+1]="\n"..kind..":"
-            for _,entry in ipairs(cat[kind] or {}) do text[#text+1]=(entry.class or entry.path or entry.id or "?").." — "..tostring(entry.name or "") end
-        end
         help:SetText(table.concat(text,"\n"))
     end
     showCatalog(RQ.ClientState)
-    hook.Add("RunQuestSnapshot","RunQuest.SettingsCatalog",function(s) if IsValid(frame) then showCatalog(s) else hook.Remove("RunQuestSnapshot","RunQuest.SettingsCatalog") end end)
+    local lastCatalog=RQ.ClientState.catalog
+    hook.Add("RunQuestSnapshot","RunQuest.SettingsCatalog",function(s)
+        if not IsValid(frame) then hook.Remove("RunQuestSnapshot","RunQuest.SettingsCatalog"); return end
+        if s.catalog and s.catalog~=lastCatalog then equipment:SetCatalog(s.catalog); lastCatalog=s.catalog end
+        showCatalog(s)
+    end)
 end)

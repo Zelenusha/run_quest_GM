@@ -23,6 +23,7 @@ function P.Spawn(ply, record, rescued)
     ply:SetWalkSpeed(180)
     ply:SetRunSpeed(300)
     ply:SetNW2String("rq_role", record.role)
+    ply:SetNW2Bool("rq_bhop_enabled",record.role~="monster" and RQ.Game.GetState().config.bunnyhop_enabled==true)
     if record.role ~= "monster" and RQ.Items then RQ.Items.GiveLoadout(ply, record.role, RQ.Game.GetState().config) end
     if record.role ~= "monster" and RQ.Game.GetState().config.radar_enabled then ply:Give("weapon_rq_radar") end
 end
@@ -35,6 +36,7 @@ function P.Observe(ply)
     ply:SetNoDraw(true)
     ply:SetNotSolid(true)
     ply:SetNW2String("rq_role", "observer")
+    ply:SetNW2Bool("rq_bhop_enabled",false)
     P.transitioning[ply] = nil
 end
 function P.MakeBody(ply, record)
@@ -50,6 +52,7 @@ function P.MakeBody(ply, record)
     P.bodies[record.id] = body
 end
 function P.Cleanup()
+    for _,ply in ipairs(player.GetAll()) do ply:SetNW2Bool("rq_bhop_enabled",false) end
     for _, body in pairs(P.bodies) do if IsValid(body) then body:Remove() end end
     P.bodies, P.rescue = {}, {}
 end

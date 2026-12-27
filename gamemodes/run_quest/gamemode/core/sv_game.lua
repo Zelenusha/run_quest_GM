@@ -179,8 +179,12 @@ function G.SendSnapshot(ply)
         net.Start("rq_snapshot"); net.WriteTable(G.GetSnapshot(target)); net.Send(target)
     end
 end
-function G.Enable(ply)
+function G.Enable(ply,draft)
     if state:IsRunning() then return false, "Раунд уже идёт" end
+    if draft~=nil then
+        local ok,err=RQ.Config.Apply(draft)
+        if not ok then return false,err end
+    end
     local conf, err=RQ.Config.Get()
     if not conf then return false, err end
     G.Cleanup()
@@ -223,10 +227,10 @@ net.Receive("rq_action",function(bits,ply)
         elseif data.action=="round_stop" then ply:ConCommand("rq_stop")
         elseif state:IsRunning() then message="Настройки меняются между раундами"
         elseif data.action=="config_apply" then ok,message=RQ.Config.Apply(data.settings)
-        elseif data.action=="preset_save" then ok,message=RQ.Config.SavePreset(data.name)
+        elseif data.action=="preset_save" then ok,message=RQ.Config.SavePreset(data.name,data.settings)
         elseif data.action=="preset_load" then ok,message=RQ.Config.LoadPreset(data.name)
-        elseif data.action=="round_enable" then ok,message=G.Enable(ply) end
-        if ok and (data.action=="config_apply" or data.action=="preset_load") and state.phase=="waiting" then
+        elseif data.action=="round_enable" then ok,message=G.Enable(ply,data.settings) end
+        if ok and (data.action=="config_apply" or data.action=="preset_load" or (data.action=="preset_save" and data.settings~=nil)) and state.phase=="waiting" then
             state.enabled=false
             for _,p in pairs(state.players) do p.ready=false end
             state:SetPhase("preparation","settings_changed")

@@ -33,6 +33,7 @@ ConVar имеет имя `rq_<key>`. Снимок `RQ.Config.Get()` содерж
 | monster_death | `runners_win` / `respawn` |
 | monster_respawn_delay | секунды |
 | runner_hits | положительное целое |
+| bunnyhop_enabled | bool; ручной прыжок с сохранением скорости |
 | death_mode | `spectate` / `rescue` / `respawn` / `special_forces` |
 | respawn_delay, sf_respawn_delay | секунды |
 | rescue_mode | `in_place` / `safe_zone` / `item` |
@@ -145,6 +146,17 @@ WORLD / CLIENT не создают собственный обработчик �
 Большой каталог передаётся отдельно через `rq_catalog`: сжатый JSON порциями
 до 60 000 байт; поля `UInt32 transferId`, `UInt16 index`, `UInt16 total`,
 `UInt16 length`, затем `WriteData`. Каталог не включается в частые снимки раунда.
+
+Администраторские `preset_save` (`name`, `settings?`) и `round_enable`
+(`settings?`) принимают полный типизированный черновик формы. Пресет сначала
+проверяется и записывается; лишь успешная запись применяет черновик.
+`round_enable` применяет валидный черновик перед подготовкой карты. Пакеты
+обрабатываются только с правами администратора и между раундами.
+
+Клиентский `RQ.LoadoutEditor` — чистая модель трёх списков C1; обновление
+каталога не заменяет выбранные значения. `RQ.CreateEquipmentEditor` — VGUI-форма.
+`bunnyhop_enabled` передаётся в движение живых убегающих / спецназа как
+серверный `NW2Bool("rq_bhop_enabled")`. Монстр и наблюдатели его не получают.
 
 ## Управление модулем
 
