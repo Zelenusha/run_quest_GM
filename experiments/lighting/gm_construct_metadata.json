@@ -1,0 +1,168 @@
+{
+  "path": "E:\\SteamLibrary\\steamapps\\common\\GarrysMod\\garrysmod\\maps\\gm_construct.bsp",
+  "size_bytes": 36735656,
+  "sha256": "4d1c027f2b93fa9100bcc4cb08b1dfdda437cadf4cf7d01d4b515dc2caa5a6a2",
+  "bsp_version": 20,
+  "map_revision": 1765,
+  "entities": 1227,
+  "relevant_entities": [
+    {
+      "world_maxs": "2168 6464 2976",
+      "world_mins": "-5640 -4576 -960",
+      "skyname": "painted",
+      "newunit": "1",
+      "maxpropscreenwidth": "-1",
+      "detailvbsp": "detail.vbsp",
+      "detailmaterial": "detail/detailsprites",
+      "classname": "worldspawn",
+      "mapversion": "1765",
+      "hammerid": "1"
+    },
+    {
+      "origin": "810 384 -96",
+      "distance": "1000",
+      "disableallshadows": "0",
+      "color": "187 187 187",
+      "angles": "90 0 0",
+      "classname": "shadow_control",
+      "hammerid": "828334"
+    },
+    {
+      "style": "33",
+      "origin": "-1525 1745 11192.2",
+      "targetname": "sun_light",
+      "SunSpreadAngle": "6",
+      "pitch": "-56",
+      "disablevertexlighting": "0",
+      "disableshadows": "0",
+      "disableselfshadowing": "0",
+      "angles": "0 306 0",
+      "_lightscaleHDR": "0.8",
+      "_lightHDR": "-1 -1 -1 300",
+      "_light": "242 234 218 560",
+      "_AmbientScaleHDR": "1.1",
+      "_ambientHDR": "-1 -1 -1 900",
+      "_ambient": "114 136 148 420",
+      "classname": "light_environment",
+      "hammerid": "885231"
+    },
+    {
+      "origin": "-1600 1728 10944",
+      "use_angles": "1",
+      "spawnflags": "1",
+      "mindxlevel": "0",
+      "maxdxlevel": "0",
+      "fogstart": "1024",
+      "fogmaxdensity": "1",
+      "foglerptime": "0",
+      "fogend": "250000",
+      "fogenable": "1",
+      "fogdir": "1 0 0",
+      "fogcolor2": "142 164 178",
+      "fogcolor": "142 164 178",
+      "fogblend": "1",
+      "farz": "-1",
+      "disablevertexlighting": "0",
+      "disableshadows": "0",
+      "disableselfshadowing": "0",
+      "angles": "0 35 0",
+      "classname": "env_fog_controller",
+      "hammerid": "944706"
+    },
+    {
+      "origin": "-2845 6842 12256",
+      "use_angles": "1",
+      "size": "16",
+      "rendercolor": "241 240 199",
+      "pitch": "-50",
+      "overlaysize": "-1",
+      "overlaymaterial": "sprites/light_glow02_add_noz",
+      "overlaycolor": "244 242 236",
+      "material": "sprites/light_glow02_add_noz",
+      "HDRColorScale": "1.0",
+      "disablevertexlighting": "0",
+      "disableshadows": "0",
+      "disableselfshadowing": "0",
+      "angles": "0 306 0",
+      "classname": "env_sun",
+      "hammerid": "665450"
+    },
+    {
+      "origin": "-1600 1796.43 10944",
+      "topcolor": "0.22 0.51 1.00",
+      "sunsize": "0",
+      "sunposmethod": "1",
+      "sunnormal": "0 0 1",
+      "suncolor": "0 0 0",
+      "startexture": "skybox/clouds",
+      "starspeed": "0.03",
+      "starscale": "2",
+      "starfade": "0.5",
+      "hdrscale": "0.56",
+      "fadebias": "0.1",
+      "duskscale": "0.5",
+      "duskintensity": "2",
+      "duskcolor": "1 1 1",
+      "drawstars": "1",
+      "bottomcolor": "0.919 0.929 0.992",
+      "classname": "env_skypaint",
+      "hammerid": "1007865"
+    },
+    {
+      "origin": "-1536 1792 10944",
+      "targetname": "TonemapController",
+      "classname": "env_tonemap_controller",
+      "hammerid": "1022986"
+    }
+  ],
+  "light_class_counts": {
+    "env_fog_controller": 1,
+    "env_skypaint": 1,
+    "env_sun": 1,
+    "env_tonemap_controller": 1,
+    "light": 108,
+    "light_environment": 1,
+    "light_spot": 28,
+    "point_spotlight": 5,
+    "shadow_control": 1,
+    "worldspawn": 1
+  },
+  "faces": {
+    "FACES": {
+      "version": 1,
+      "faces": 9460,
+      "lit_face_style_counts": {
+        "0": 6891,
+        "32": 174,
+        "33": 2264
+      }
+    },
+    "FACES_HDR": {
+      "version": 1,
+      "faces": 9460,
+      "lit_face_style_counts": {
+        "0": 6891,
+        "32": 174,
+        "33": 2264
+      }
+    }
+  },
+  "lighting_lumps": {
+    "LIGHTING": {
+      "length": 12274916,
+      "version": 1
+    },
+    "WORLDLIGHTS": {
+      "length": 12144,
+      "version": 0
+    },
+    "LIGHTING_HDR": {
+      "length": 12274916,
+      "version": 1
+    },
+    "WORLDLIGHTS_HDR": {
+      "length": 12144,
+      "version": 0
+    }
+  }
+}

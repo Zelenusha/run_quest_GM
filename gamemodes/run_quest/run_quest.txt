@@ -1,0 +1,9 @@
+"run_quest"
+{
+    "base" "sandbox"
+    "title" "Run Quest"
+    "menusystem" "1"
+    "maps" "^"
+    "category" "horror"
+    "workshopid" ""
+}

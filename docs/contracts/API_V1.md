@@ -1,0 +1,153 @@
+# Run Quest: контракт реализации v1
+
+Статус: первая рабочая версия для параллельной реализации. Глобальное
+пространство имён — `RunQuest` (в модуле допускается `local RQ = RunQuest`).
+Пути указаны относительно `gamemodes/run_quest/gamemode/`, если не оговорено иное.
+
+## Владение
+
+- LEAD: загрузчики, `contracts/`, `config/`, `core/`, `players/`, тестовый стенд.
+- ADAPTER: `monsters/`, `items/`, их проверки и отчёт Adam.
+- WORLD: `map/`, `objectives/`, `radar/`, `environment/`, сущности заданий.
+- CLIENT: `client/`, `entities/weapons/weapon_rq_radar/`, companion главного меню.
+
+Общие файлы и данный контракт изменяет LEAD. Модули используют обычный Lua 5.1
+без расширенных операторов GLua; это позволяет исполнять чистую логику в тестах.
+
+## Настройки C1
+
+`RQ.Schema` возвращает определения плоских ключей без `rq_`.
+ConVar имеет имя `rq_<key>`. Снимок `RQ.Config.Get()` содержит значения
+под этими же ключами. Структурированные данные содержатся в полях
+`runner_loadout`, `sf_loadout`, `world_items`, `radar_targets` (таблицы).
+Пресет JSON: `{schemaVersion=1, name=string, settings=table, layout=string?}`.
+
+Основные ключи:
+
+| Ключ | Тип / значения |
+| --- | --- |
+| monster_control | `player` / `ai` |
+| monster_provider | `adam` |
+| monster_health | положительное число |
+| monster_weapon_mode | `damage` / `stun` / `immune` |
+| monster_death | `runners_win` / `respawn` |
+| monster_respawn_delay | секунды |
+| runner_hits | положительное целое |
+| death_mode | `spectate` / `rescue` / `respawn` / `special_forces` |
+| respawn_delay, sf_respawn_delay | секунды |
+| rescue_mode | `in_place` / `safe_zone` / `item` |
+| rescue_duration, rescue_item | секунды / класс предмета |
+| round_duration | секунды; при `death_mode=respawn` должно быть больше нуля |
+| use_round_timer | bool; обычное возрождение принудительно требует таймер |
+| evacuation_duration, evacuation_radius | секунды / единицы карты |
+| placement_mode | `manual` / `auto` |
+| objective_cargo, objective_generators | bool |
+| cargo_count, generator_count | целые |
+| cargo_model | путь модели |
+| objective_combine | `all` / `any` |
+| objective_finish | `evacuate` / `instant_win` |
+| carry_mode | `hands` / `inventory` |
+| carry_limit, carry_slowdown | целое / доля замедления 0..0.9 |
+| puzzle_levels, puzzle_size, puzzle_difficulty | целые / `easy`, `normal`, `hard` |
+| generator_signal | `none` / `sound` / `marker` / `both` |
+| radar_enabled, radar_radius | bool / единицы карты |
+| radar_targets | список `cargo`, `generator`, `monster`, `evacuation` |
+| lighting | `day` / `night` |
+| interference_enabled, interference_strength | bool / 0..1 |
+| interference_trigger | `always` / `near_monster` / `damage` / `chase` |
+| runner_loadout, sf_loadout | список `{class=string, ammo=number?}` |
+| world_items | список `{class=string, count=number, respawn=number?}` |
+
+Начальные значения и ещё не утверждённые частные политики маркируются в схеме
+как инженерные настройки прототипа. Они не добавляются к подтверждённым
+игровым требованиям без основания в обсуждении.
+
+## Фазы и записи игрока C2
+
+`RQ.Round` — чистый Lua-модуль с `new(config, randomIndex)`.
+Фазы: `preparation`, `waiting`, `active`, `extraction`, `withdrawal`, `ended`.
+Роли: `observer`, `runner`, `monster`, `special_forces`.
+
+Запись игрока: `id`, `name`, `connected`, `human`, `ready`, `role`,
+`alive`, `initialRunner`, `runnerEscaped`, `sfEscaped`, `result`,
+`respawnAt`, `hitsRemaining`. Результат: `pending`, `win`, `lose`.
+`runnerEscaped` и победа не обнуляются при переходе в спецназ.
+
+Чистый модуль выдаёт очередь событий. Серверный мост применяет изменения
+к сущностям GMod и вызывает `hook.Run("RunQuestEvent", event)`.
+Событие — таблица `{type, roundId, playerId?, reason?, ...}`.
+Типы: `phase_changed`, `round_started`, `role_changed`, `player_respawn`,
+`runner_escaped`, `sf_escaped`, `round_deadline`, `round_ended`, `notice`.
+
+Серверные точки доступа:
+
+- `RQ.Game.GetState()` — текущий объект состояния раунда.
+- `RQ.Game.GetPlayer(ply)` — запись состояния для сущности игрока.
+- `RQ.Game.GetEntity(playerId)` — сущность игрока или nil.
+- `RQ.Game.GetSnapshot(ply?)` — представление для клиента.
+- `RQ.Game.ObjectivesComplete()` — сигнал о выполнении выбранных заданий.
+- `RQ.Game.Escape(ply)` — завершить выдержанный отсчёт эвакуации.
+- `RQ.Game.SendSnapshot(ply?)` — синхронизация.
+
+## WORLD C3
+
+- `RQ.Map.GetLayout()` — `{schemaVersion=1, map, points, cargo={}, generators={}, world={}}`.
+- `points`: `evacuation`, `dropoff`, `sf_spawn`, `runner_spawn`, `monster_spawn`, `safe_zone`.
+- В сохранении позиция — `{x,y,z}`, угол — `{p,y,r}`; в runtime допускается Vector / Angle.
+- `RQ.Map.GetPoint(name)` — Vector или nil.
+- `RQ.Map.PrepareRound(config)` — восстановить / создать объекты раунда.
+- `RQ.Map.CleanupRound()` — убрать принадлежащие раунду объекты.
+- `RQ.Objectives.Start(config)` / `Cleanup()` — задания.
+- `RQ.Objectives.GetSnapshot(ply?)` — счётчики и цели.
+- `RQ.Objectives.GetTargets()` — список `{id, kind, pos, entity?, completed?}`.
+- `RQ.Environment.Apply(mode)` / `Restore()` — освещение.
+- `RQ.Radar.GetTargets(ply)` — разрешённые для радара цели в радиусе.
+
+Сущности заданий используют `Use` и серверную проверку расстояния / роли.
+Генератор хранит завершённые уровни на сервере; клиент присылает только
+линии и ID действующей сессии, не назначает себе выполнение.
+
+## ADAPTER C4 / C5
+
+- `RQ.Monsters.GetProviders()` — каталог `{id, name, installed, capabilities}`.
+- `RQ.Monsters.Start(config, monsterPlayer?)` — создать Pill / AI; вернуть `ok, message?`.
+- `RQ.Monsters.GetEntity()` — фактическая сущность монстра либо игрок.
+- `RQ.Monsters.Cleanup()` — завершить превращение / удалить созданного ИИ.
+- `RQ.Monsters.Respawn(config, monsterPlayer?)` — возврат монстра.
+- `RQ.Items.GetCatalog()` — `{weapons={}, entities={}, models={}}`.
+- `RQ.Items.GiveLoadout(ply, role, config)` — выдать соответствующий набор.
+- `RQ.Items.SpawnWorld(config, layout)` / `CleanupWorld()` — предметы карты.
+
+Монстр связывается с записью роли, а не только с классом сущности.
+Серверный мост предоставляет `RQ.Game.IsMonsterEntity(ent)` и
+`RQ.Game.RegisterMonsterEntity(ent)` для сопоставления атаки.
+
+## Сеть и CLIENT C6 / C7
+
+Имена сообщений (регистрируются LEAD): `rq_snapshot`, `rq_action`,
+`rq_notice`, `rq_puzzle_open`, `rq_puzzle_result`, `rq_radar`, `rq_lightmap`.
+`rq_action` несёт таблицу с `action`, `roundId` и данными действия.
+Действия: `puzzle_submit`, `puzzle_close`, `drop_cargo`, `request_snapshot`.
+LEAD-мост маршрутизирует запрос через `hook.Run("RunQuestAction", ply, data)`;
+WORLD / CLIENT не создают собственный обработчик того же `net.Receive`.
+
+`RQ.ClientState` содержит последний снимок. После получения вызывается
+`hook.Run("RunQuestSnapshot", snapshot)`.
+
+Снимок: `roundId`, `phase`, `enabled`, `deadline`, `now`, `reason`,
+`players` (список записей C2), `selfId`, `config` (без служебных данных),
+`objectives`, `evacuation` (`position`, `duration`, `progress`), `monster`.
+
+Клиент показывает интерфейс по снимку. Общая готовность F4 обрабатывается
+серверным `GM:ShowSpare2`, а не прямым изменением клиентского состояния.
+Радар получает `rq_radar` с массивом `{kind, pos, id}`.
+
+Большой каталог передаётся отдельно через `rq_catalog`: сжатый JSON порциями
+до 60 000 байт; поля `UInt32 transferId`, `UInt16 index`, `UInt16 total`,
+`UInt16 length`, затем `WriteData`. Каталог не включается в частые снимки раунда.
+
+## Управление модулем
+
+Корневые загрузчики включают файлы явным списком. Исполнитель сообщает LEAD
+имя каждого файла и realm (`shared`, `server`, `client`). Не редактирует
+`init.lua`, `cl_init.lua`, `shared.lua` самостоятельно.

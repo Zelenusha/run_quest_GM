@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+.tools/
+test-results/
+local/
+*.log
+*.gma
+*.bsp
+*.mdl
+*.vvd
+*.vtx
+experiments/adam/local_sources/
+experiments/menu/.install-state/

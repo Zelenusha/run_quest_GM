@@ -1,0 +1,3 @@
+# Local third-party Lua and metadata; not part of the gamemode package.
+/local_sources/
+__pycache__/

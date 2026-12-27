@@ -1,0 +1,8 @@
+include("shared.lua")
+include("client/cl_state.lua")
+include("client/cl_hud.lua")
+include("client/cl_settings.lua")
+include("client/cl_puzzle.lua")
+include("client/cl_effects.lua")
+include("client/cl_helicopter.lua")
+include("environment/cl_environment.lua")
