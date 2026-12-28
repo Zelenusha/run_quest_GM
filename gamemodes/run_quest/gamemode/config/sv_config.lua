@@ -77,9 +77,15 @@ function C.Get()
     -- Bad console values never make it into a round. Report them, do not silently start.
     return nil, table.concat(errors, "; ")
 end
+local function checkProvider(settings)
+    if not RQ.Monsters or not RQ.Monsters.Resolve then return true end
+    return RQ.Monsters.Resolve(settings.monster_provider,settings.monster_control)
+end
 function C.Apply(settings)
     local valid, errors = RQ.Schema.Validate(settings)
     if not valid then return false, table.concat(errors, "; ") end
+    local provider,reason=checkProvider(valid)
+    if not provider then return false,reason end
     local lists={}; for _,f in ipairs(RQ.Schema.Fields) do if f.kind=="list" then lists[f.key]=valid[f.key] end end
     local saved,err=saveLists(lists); if not saved then return false,err end
     for _, f in ipairs(RQ.Schema.Fields) do C.ConVars[f.key]:SetString(encode(f, valid[f.key])) end
@@ -106,6 +112,8 @@ function C.SavePreset(name,draft)
         err=not settings and table.concat(errors,"; ") or nil
     else settings,err=C.Get() end
     if not settings then return false, err end
+    local provider,reason=checkProvider(settings)
+    if not provider then return false,reason end
     local data = {schemaVersion=1, name=name, settings=settings}
     local json = util.TableToJSON(data, true)
     local temporary=root.."/staging/"..name..".json"

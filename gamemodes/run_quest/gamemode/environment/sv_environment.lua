@@ -1,6 +1,8 @@
 local RQ=RunQuest
-RQ.Environment={revision=0}
+-- Keep the original map values across a Lua refresh during a night round.
+RQ.Environment=RQ.Environment or {revision=0}
 local E=RQ.Environment
+local filterOnly="На этой карте доступен только ночной фильтр. Освещение и небо карты останутся прежними."
 local fields={"TopColor","BottomColor","DuskIntensity","SunSize","DrawStars","StarTexture","StarLayers","StarScale","StarFade","HDRScale"}
 local function publish(ply)
     E.revision=E.revision+1
@@ -9,13 +11,16 @@ local function publish(ply)
 end
 function E.Apply(mode)
     if mode=="day" then E.Restore(); return true end
+    -- The round bridge broadcasts this warning while continuing the round.
+    -- All clients can still apply the night filter from the round snapshot.
+    if game.GetMap()~="gm_construct" then return false,filterOnly end
     local sun
     for _,ent in ipairs(ents.FindByName("sun_light")) do if ent:GetClass()=="light_environment" then sun=ent; break end end
-    if game.GetMap()~="gm_construct" or not IsValid(sun) then return false,"Профиль ночного освещения пока проверяется только на gm_construct" end
+    if not IsValid(sun) then return false,filterOnly end
     if not E.baseline then
         local sky=ents.FindByClass("env_skypaint")[1]
         local style=tonumber(sun:GetInternalVariable("m_iStyle")) or tonumber(sun:GetKeyValues().style)
-        if style~=33 or not IsValid(sky) then return false,"Не найден ожидаемый lightstyle 33 / env_skypaint" end
+        if style~=33 or not IsValid(sky) then return false,filterOnly end
         local pattern=sun:GetInternalVariable("m_iszPattern")
         E.baseline={sun=sun,sky=sky,values={},suns={},pattern=type(pattern)=="string" and pattern~="" and pattern or "m"}
         for _,key in ipairs(fields) do E.baseline.values[key]=sky["Get"..key](sky) end
@@ -40,5 +45,5 @@ function E.Restore()
     timer.Create("RunQuest.LightPublish",0.1,1,publish)
 end
 hook.Add("PlayerInitialSpawn","RunQuest.LightLateJoin",function(ply)
-    timer.Simple(5,function() if IsValid(ply) then publish(ply) end end)
+    timer.Simple(5,function() if IsValid(ply) and E.baseline then publish(ply) end end)
 end)

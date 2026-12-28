@@ -3,6 +3,7 @@ RQ.ClientState=RQ.ClientState or {phase="preparation",players={},config=RQ.Schem
 RQ.RadarTargets=RQ.RadarTargets or {}
 function RQ.SendAction(action,fields)
     local data=fields or {}
+    if action=="request_catalog" then data.pillNames=RQ.Monsters.PillHints() end
     data.action=action; data.roundId=RQ.ClientState.roundId or 0
     net.Start("rq_action"); net.WriteTable(data); net.SendToServer()
 end
@@ -47,7 +48,10 @@ net.Receive("rq_catalog",function()
     for i=1,total do if not transfer.chunks[i] then return end end
     local json=util.Decompress(table.concat(transfer.chunks),8*1024*1024)
     local value=json and util.JSONToTable(json)
-    if type(value)=="table" then RQ.ClientState.catalog=value; hook.Run("RunQuestSnapshot",RQ.ClientState) end
+    if type(value)=="table" then
+        RQ.Monsters.ApplyPillCategories(value.providers)
+        RQ.ClientState.catalog=value; hook.Run("RunQuestSnapshot",RQ.ClientState)
+    end
     catalogTransfer=nil
 end)
 hook.Add("InitPostEntity","RunQuest.InitialSnapshot",function() RQ.SendAction("request_snapshot") end)

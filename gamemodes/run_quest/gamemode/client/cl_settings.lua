@@ -1,5 +1,55 @@
 local RQ=RunQuest
 local window
+
+local function monsterField(row,control,initial)
+    local panel=vgui.Create("DPanel",row)
+    local pick=vgui.Create("DButton",panel); pick:Dock(RIGHT); pick:SetWide(252)
+    pick:SetText("Выбрать монстра из меню спавна…")
+    local summary=vgui.Create("DLabel",panel); summary:Dock(FILL); summary:DockMargin(6,0,6,0)
+    local selections={[control.RQValue]=initial}
+    local popup
+    function panel:GetRQValue()
+        return selections[control.RQValue] or RQ.Schema.ByKey.monster_provider.default
+    end
+    function panel:RefreshSelection()
+        local id=self:GetRQValue()
+        local catalog=RQ.ClientState.catalog
+        local providers=catalog and catalog.providers
+        local name=id=="adam" and "Adam (Routine)" or id
+        local available=false
+        for _,entry in ipairs(providers or {}) do
+            if entry.id==id then
+                name=RQ.SpawnPicker.MonsterName(entry)
+                available=entry.capabilities and entry.capabilities[control.RQValue]
+                break
+            end
+        end
+        local missing=providers and not available
+        summary:SetTextColor(missing and Color(170,64,28) or Color(30,35,40))
+        summary:SetText((missing and "Недоступно · " or "")..name)
+        summary:SetTooltip(name.."\n"..id..(missing and "\nВыберите доступного монстра для этого режима управления." or ""))
+    end
+    local function closePicker()
+        if IsValid(popup) then popup:Remove() end
+    end
+    panel.OnRemove=closePicker
+    control.OnSelect=function(self,_,_,value)
+        closePicker()
+        self.RQValue=value
+        panel:RefreshSelection()
+    end
+    pick.DoClick=function()
+        local mode=control.RQValue
+        popup=RQ.OpenMonsterPicker(mode,panel:GetRQValue(),function(id)
+            if not IsValid(panel) or control.RQValue~=mode then return end
+            selections[mode]=id
+            panel:RefreshSelection()
+        end)
+    end
+    panel:RefreshSelection()
+    return panel
+end
+
 concommand.Add("rq_settings",function()
     if not LocalPlayer():IsAdmin() then chat.AddText("Настройки доступны администратору сервера"); return end
     if IsValid(window) then window:Remove() end
@@ -52,7 +102,9 @@ concommand.Add("rq_settings",function()
         local label=vgui.Create("DLabel",row); label:Dock(TOP); label:SetTall(22); label:SetText(f.label)
         label:SetTextColor(Color(30,35,40))
         local ctl
-        if f.key=="radar_targets" then
+        if f.key=="monster_provider" then
+            ctl=monsterField(row,controls.monster_control,settings[f.key] or f.default)
+        elseif f.key=="radar_targets" then
             row:SetTall(136); ctl=vgui.Create("DPanel",row)
             local choices={cargo="Предметы задания",generator="Генераторы",monster="Монстр",evacuation="Эвакуация"}
             local checkboxes={}; local selected={}
@@ -119,7 +171,11 @@ concommand.Add("rq_settings",function()
     local lastCatalog=RQ.ClientState.catalog
     hook.Add("RunQuestSnapshot","RunQuest.SettingsCatalog",function(s)
         if not IsValid(frame) then hook.Remove("RunQuestSnapshot","RunQuest.SettingsCatalog"); return end
-        if s.catalog and s.catalog~=lastCatalog then equipment:SetCatalog(s.catalog); lastCatalog=s.catalog end
+        if s.catalog and s.catalog~=lastCatalog then
+            equipment:SetCatalog(s.catalog)
+            controls.monster_provider:RefreshSelection()
+            lastCatalog=s.catalog
+        end
         showCatalog(s)
     end)
 end)

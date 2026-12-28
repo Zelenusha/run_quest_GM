@@ -179,12 +179,12 @@ function G.GetSnapshot(ply)
     return snapshot
 end
 local catalogSerial=0
-function G.SendCatalog(ply)
+function G.SendCatalog(ply,pillNames)
     if not IsValid(ply) or not ply:IsAdmin() then return end
     if (ply.RQNextCatalog or 0)>CurTime() then return end
     ply.RQNextCatalog=CurTime()+2
     local catalog=RQ.Items and RQ.Items.GetCatalog() or {}
-    catalog.providers=RQ.Monsters and RQ.Monsters.GetProviders() or {}
+    catalog.providers=RQ.Monsters and RQ.Monsters.GetProviders(pillNames) or {}
     catalog.presets=RQ.Config.ListPresets()
     local packed=util.Compress(util.TableToJSON(catalog,false) or "{}")
     if not packed or #packed>4*1024*1024 then G.Notice(ply,"Каталог слишком велик"); return end
@@ -210,6 +210,8 @@ function G.Enable(ply,draft)
     end
     local conf, err=RQ.Config.Get()
     if not conf then return false, err end
+    local provider,reason=RQ.Monsters.Resolve(conf.monster_provider,conf.monster_control)
+    if not provider then return false,reason end
     G.Cleanup()
     local ok, why=safe(RQ.Map,"PrepareRound",conf)
     if ok == false then return false,why or "Ошибка расстановки" end
@@ -256,7 +258,7 @@ net.Receive("rq_action",function(bits,ply)
     if adminAction then
         if not ply:IsAdmin() then return end
         local ok,message
-        if data.action=="request_catalog" then G.SendCatalog(ply)
+        if data.action=="request_catalog" then G.SendCatalog(ply,data.pillNames)
         elseif data.action=="monster_invulnerable" and type(data.enabled)=="boolean" then
             ok,message=safe(RQ.Monsters,"SetInvulnerable",data.enabled)
         elseif data.action=="round_stop" then ply:ConCommand("rq_stop")

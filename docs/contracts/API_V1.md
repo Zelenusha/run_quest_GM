@@ -34,7 +34,7 @@ ConVar имеет имя `rq_<key>`. Снимок `RQ.Config.Get()` содерж
 | Ключ | Тип / значения |
 | --- | --- |
 | monster_control | `player` / `ai` |
-| monster_provider | `adam` |
+| monster_provider | `adam` для обоих вариантов, `pill:<имя>` для игрока, `npc:<ключ>` или `nextbot:<класс>` для ИИ. До 128 байт. |
 | monster_health | положительное число |
 | monster_weapon_mode | `damage` / `stun` / `immune` |
 | monster_death | `runners_win` / `respawn` |
@@ -121,7 +121,10 @@ ConVar имеет имя `rq_<key>`. Снимок `RQ.Config.Get()` содерж
 - `RQ.Objectives.Start(config)` / `Cleanup()` — задания.
 - `RQ.Objectives.GetSnapshot(ply?)` — счётчики и цели.
 - `RQ.Objectives.GetTargets()` — список `{id, kind, pos, entity?, completed?}`.
-- `RQ.Environment.Apply(mode)` / `Restore()` — освещение.
+- `RQ.Environment.Apply(mode)` / `Restore()` — освещение и небо на `gm_construct`.
+  При отсутствии профиля сервер предупреждает хоста. Клиент применяет ночной
+  фильтр перед HUD по `snapshot.config.lighting` только в активных фазах,
+  включая эвакуацию и отход. Сообщение `rq_lightmap` обновляет карты освещения.
 - `RQ.Radar.GetTargets(ply)` — разрешённые для радара цели в радиусе.
 - `RQ.RadarMath.Bearing(dx, dy)` возвращает мировой угол в градусах либо nil для нулевой горизонтали.
   `ScreenDirection(bearing, viewYaw)` переводит угол в направление на экране.
@@ -137,7 +140,15 @@ ConVar имеет имя `rq_<key>`. Снимок `RQ.Config.Get()` содерж
 
 ## ADAPTER C4 / C5
 
-- `RQ.Monsters.GetProviders()` — каталог `{id, name, installed, capabilities}`.
+- `RQ.Monsters.GetProviders(pillNames?)` возвращает каталог с `id`, `name`,
+  `category`, необязательным `icon`, `installed` и `capabilities.player/ai`.
+  Варианты с одинаковым классом NPC могут иметь разные ключи и параметры.
+- `RQ.Monsters.Resolve(id, control)` возвращает запись или `nil, reason`.
+  При применении настроек, сохранении пресета и запуске сервер проверяет
+  доступность формы в Pill Base, ключ в `list.Get("NPC")` или возможность
+  создать зарегистрированного NextBot. Отдельная обработка Adam сохраняется.
+- `RQ.OpenMonsterPicker(control, selectedId, onPick)` возвращает клиентское
+  окно выбора. Нажатие вызывает `onPick(id)` без спавна или превращения.
 - `RQ.Monsters.Start(config, monsterPlayer?)` — создать Pill / AI; вернуть `ok, message?`.
 - `RQ.Monsters.GetEntity()` — фактическая сущность монстра либо игрок.
 - `RQ.Monsters.Cleanup()` — завершить превращение / удалить созданного ИИ.
@@ -162,6 +173,10 @@ ConVar имеет имя `rq_<key>`. Снимок `RQ.Config.Get()` содерж
 `rq_notice`, `rq_puzzle_open`, `rq_puzzle_result`, `rq_radar`, `rq_lightmap`,
 `rq_catalog`, `rq_cargo_feedback`.
 `rq_action` несёт таблицу с `action`, `roundId` и данными действия.
+Действие администратора `request_catalog` принимает необязательные `pillNames`
+из категорий Pills, до 512 имён. Клиент ограничивает размер подсказок до 20 000
+байт с учётом ключей. Сервер самостоятельно проверяет каждое имя. Данные иконок,
+параметры NPC и функции атак из запроса не принимаются.
 Действия: `puzzle_submit`, `puzzle_close`, `drop_cargo`, `request_snapshot`.
 LEAD-мост маршрутизирует запрос через `hook.Run("RunQuestAction", ply, data)`;
 WORLD / CLIENT не создают собственный обработчик того же `net.Receive`.

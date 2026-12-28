@@ -1,4 +1,5 @@
 include("shared.lua")
+include("client/cl_pill_catalog.lua")
 include("client/cl_state.lua")
 include("client/cl_hud.lua")
 include("client/cl_spawnpicker.lua")

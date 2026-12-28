@@ -37,15 +37,139 @@ function P.CaptureTree(root,kind,onPick)
     for _,child in ipairs(root:GetChildren()) do P.CaptureTree(child,kind,onPick) end
 end
 
-function RQ.OpenSpawnPicker(kind,onPick)
-    if kind~="model" and kind~="weapon" and kind~="world" then return end
+local function pickerFrame(title)
     if IsValid(P.window) then P.window:Remove() end
     local frame=vgui.Create("DFrame"); P.window=frame
     frame:SetSize(math.min(1180,ScrW()-40),math.min(820,ScrH()-40)); frame:Center()
-    frame:SetTitle(kind=="model" and "Выберите проп" or "Выберите оружие или предмет")
+    frame:SetTitle(title)
     frame:SetSizable(true); frame:MakePopup()
     local hint=vgui.Create("DLabel",frame); hint:Dock(TOP); hint:SetTall(28)
-    hint:SetText("Нажмите на нужную иконку, чтобы выбрать её для настроек."); hint:SetTextColor(Color(35,42,50))
+    hint:SetText("Нажмите на нужную иконку, чтобы выбрать её для настроек."); hint:SetTextColor(color_white)
+    return frame,hint
+end
+
+local function phrase(text)
+    return language.GetPhrase(text:sub(1,1)=="#" and text:sub(2) or text)
+end
+
+function P.MonsterName(provider)
+    return phrase(provider.name or provider.id)
+end
+
+-- A plain ContentIcon gives us the Q-menu appearance without installing the
+-- click handlers that apply a Pill, spawn an NPC or open add-on menus.
+local function monsterIcon(container,provider,control,selected,choose)
+    local icon=vgui.Create("ContentIcon",container)
+    local playerForm=control=="player"
+    local class=playerForm and provider.pill or provider.nextbot
+    local image=provider.icon
+    if provider.id=="adam" and class then
+        image=(playerForm and "pills/" or "entities/")..class..".png"
+    end
+    icon:SetContentType("rq_monster")
+    icon:SetSpawnName(provider.id)
+    icon:SetName(provider.name)
+    icon:SetTooltip(provider.name.."\n"..provider.category.." · "..(class or provider.id))
+    if image and image~="" then icon:SetMaterial(image) end
+    if not icon.Image:GetMaterial() then
+        local symbol=Material(playerForm and "icon16/pill.png" or "icon16/monkey.png")
+        icon.Image.PaintAt=function(_,x,y,w,h)
+            draw.RoundedBox(6,x,y,w,h,Color(41,54,67))
+            surface.SetDrawColor(color_white); surface.SetMaterial(symbol)
+            surface.DrawTexturedRect(x+w/2-8,y+h/2-25,16,16)
+            draw.SimpleText(playerForm and "Pills" or "NPC","DermaDefaultBold",x+w/2,y+h/2,Color(165,218,235),TEXT_ALIGN_CENTER)
+        end
+    end
+    if provider.id==selected then
+        local tick=Material("icon16/accept.png")
+        icon.PaintOver=function()
+            surface.SetDrawColor(color_white); surface.SetMaterial(tick)
+            surface.DrawTexturedRect(8,8,16,16)
+        end
+    end
+    container:Add(icon)
+    P.CaptureTree(icon,"monster",choose)
+end
+
+function RQ.OpenMonsterPicker(control,selected,onPick)
+    if control~="player" and control~="ai" then return end
+    local playerForm=control=="player"
+    local frame,hint=pickerFrame(playerForm and "Выберите монстра · Игрок (Pills)" or "Выберите монстра · ИИ (NPC и NextBot)")
+    local bar=vgui.Create("DPanel",frame); bar:Dock(TOP); bar:SetTall(30); bar:DockMargin(0,0,0,6)
+    local reload=vgui.Create("DButton",bar); reload:Dock(RIGHT); reload:SetWide(124); reload:SetText("Обновить список")
+    local input=vgui.Create("DTextEntry",bar); input:Dock(FILL); input:SetUpdateOnType(true)
+    input:SetPlaceholderText("Поиск по названию, категории или классу…")
+    local content=vgui.Create("SpawnmenuContentPanel",frame)
+    if not IsValid(content) then
+        frame:Remove(); Derma_Message("Дождитесь загрузки меню Sandbox и откройте настройки снова.","Выбор монстра","OK"); return
+    end
+    content:Dock(FILL)
+    local tree=content.ContentNavBar.Tree
+    tree.OnNodeSelected=noAction
+    local results=vgui.Create("ContentContainer",content)
+    results:SetTriggerSpawnlistChange(false)
+    content:SwitchPanel(results)
+    local catalog,category,providers
+    local function choose(id)
+        if IsValid(frame) and onPick(id)~=false then frame:Remove() end
+    end
+    local function show()
+        results:Clear(); results:GetVBar():SetScroll(0)
+        if not providers then hint:SetText("Загружаем список монстров с сервера…"); return end
+        local count=0
+        for _,entry in ipairs(RQ.Monsters.Choices(providers,control,input:GetValue())) do
+            if not category or entry.category==category then
+                monsterIcon(results,entry,control,selected,choose)
+                count=count+1
+            end
+        end
+        if #providers==0 then
+            hint:SetText(playerForm and "Нет доступных превращений Pills. Проверьте аддоны сервера." or "На сервере нет доступных NPC или NextBot.")
+        elseif count==0 then hint:SetText("Ничего не найдено. Измените запрос или выберите другую категорию.")
+        else hint:SetText("Найдено монстров — "..count..". Нажмите на иконку, чтобы выбрать монстра для раунда.") end
+    end
+    local function update(data)
+        catalog=data
+        local available=data and data.providers
+        providers=available and {} or nil
+        local categories={}
+        for _,entry in ipairs(RQ.Monsters.Choices(available or {},control,"")) do
+            local item=table.Copy(entry)
+            item.name=P.MonsterName(entry)
+            item.category=phrase(entry.category or (playerForm and "Pills" or "NPC"))
+            categories[item.category]=true
+            providers[#providers+1]=item
+        end
+        if not categories[category] then category=nil end
+        tree:Clear()
+        local function addNode(label,key,image)
+            local node=tree:AddNode(label,image)
+            node.DoClick=function() category=key; show() end
+            if key==category then tree:SetSelectedItem(node) end
+        end
+        addNode("Все монстры",nil,"icon16/application_view_tile.png")
+        for name in SortedPairs(categories) do
+            addNode(name,name,playerForm and "icon16/pill.png" or "icon16/monkey.png")
+        end
+        show()
+    end
+    input.OnValueChange=function(self) self.rqSearchAt=RealTime()+0.12 end
+    input.OnEnter=function(self) self.rqSearchAt=nil; show() end
+    bar.Think=function()
+        if input.rqSearchAt and input.rqSearchAt<=RealTime() then input.rqSearchAt=nil; show() end
+    end
+    reload.DoClick=function() RQ.SendAction("request_catalog") end
+    hook.Add("RunQuestSnapshot",frame,function(_,snapshot)
+        if snapshot.catalog~=catalog then update(snapshot.catalog) end
+    end)
+    update(RQ.ClientState.catalog)
+    if not providers then reload:DoClick() end
+    return frame
+end
+
+function RQ.OpenSpawnPicker(kind,onPick)
+    if kind~="model" and kind~="weapon" and kind~="world" then return end
+    local frame=pickerFrame(kind=="model" and "Выберите проп" or "Выберите оружие или предмет")
     local sheet=vgui.Create("DPropertySheet",frame); sheet:Dock(FILL)
     local function choose(value)
         if not IsValid(frame) then return end

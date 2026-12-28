@@ -15,7 +15,8 @@ local function number(key, default, min, max, label, group, integer)
     field(key, "number", default, label, group, { min = min, max = max, integer = integer })
 end
 enum("monster_control", "player", {"player", "ai"}, "Управление монстром", "Монстр")
-enum("monster_provider", "adam", {"adam"}, "Аддон монстра", "Монстр")
+S.ByKey.monster_control.labels = {player="Игрок · Pills", ai="ИИ · NPC и NextBot"}
+field("monster_provider", "string", "adam", "Монстр", "Монстр")
 number("monster_health", 10000, 1, 10000000, "Здоровье монстра", "Монстр", true)
 enum("monster_weapon_mode", "damage", {"damage", "stun", "immune"}, "Воздействие оружия", "Монстр")
 enum("monster_death", "runners_win", {"runners_win", "respawn"}, "Смерть монстра", "Монстр")
@@ -53,6 +54,7 @@ S.ByKey.radar_mode.labels = {position="Точки с расстоянием", di
 number("radar_radius", 2000, 64, 50000, "Радиус радара", "Радар")
 field("radar_targets", "list", {"cargo", "generator", "monster", "evacuation"}, "Цели радара", "Радар")
 enum("lighting", "day", {"day", "night"}, "Освещение карты", "Атмосфера")
+S.ByKey.lighting.labels = {day="День", night="Ночь"}
 field("interference_enabled", "boolean", false, "Помехи камеры", "Атмосфера")
 number("interference_strength", 0.25, 0, 1, "Сила помех", "Атмосфера")
 enum("interference_trigger", "near_monster", {"always", "near_monster", "damage", "chase"}, "Когда появляются помехи", "Атмосфера")
@@ -78,6 +80,14 @@ local function contains(list, value)
 end
 local function validClass(value)
     return type(value) == "string" and #value <= 100 and value:match("^[%w_]+$") ~= nil
+end
+function S.ValidMonsterId(value, control)
+    if value=="adam" then return control=="player" or control=="ai" end
+    if type(value)~="string" or #value>128 then return false end
+    local kind,name=value:match("^([a-z]+):([%w_%.%- ]+)$")
+    if not name or name:find("..",1,true) or name:match("^ ") or name:match(" $") then return false end
+    if kind=="pill" then return control=="player" end
+    return control=="ai" and (kind=="nextbot" or kind=="npc")
 end
 function S.Validate(input)
     if type(input) ~= "table" then return nil, {"Ожидалась таблица настроек"} end
@@ -115,6 +125,9 @@ function S.Validate(input)
             if key == "cargo_model" then valid = valid and value:match("^models/.+%.mdl$") ~= nil and not value:find("..", 1, true) and not value:find("[\\:]") end
             if valid then out[key] = S.Copy(value) else errors[#errors + 1] = "Недопустимое значение: " .. key end
         end
+    end
+    if not S.ValidMonsterId(out.monster_provider,out.monster_control) then
+        errors[#errors+1]="Выберите монстра для указанного способа управления"
     end
     if out.death_mode == "respawn" then out.use_round_timer = true end
     if #errors > 0 then return nil, errors end

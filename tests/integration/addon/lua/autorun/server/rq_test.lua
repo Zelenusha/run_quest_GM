@@ -36,15 +36,20 @@ end
 local function persistenceAndLighting(RQ)
     local originalSettings=assert(RQ.Config.Get())
     local changed=table.Copy(originalSettings); changed.monster_health=3171
+    changed.monster_control="ai"; changed.monster_provider="npc:npc_zombie"
     changed.radar_mode="direction"; changed.fists_enabled=false
     local name="rq_smoke_"..math.floor(SysTime()*100)
     check(RQ.Config.Apply(changed),"typed configuration apply")
     check(RQ.Config.SavePreset(name),"preset JSON save and read-back")
     changed.monster_health=7311; changed.radar_mode="position"; changed.fists_enabled=true
+    changed.monster_control="player"; changed.monster_provider="pill:zombie"
     RQ.Config.Apply(changed)
     check(RQ.Config.LoadPreset(name),"preset load")
     check(RQ.Config.Get().monster_health==3171,"preset restores selected health")
     local restored=RQ.Config.Get()
+    check(restored.monster_provider=="npc:npc_zombie" and restored.monster_control=="ai","preset restores selected NPC and AI mode")
+    changed.monster_provider="pill:rq_missing_form"
+    check(not RQ.Config.Apply(changed) and RQ.Config.Get().monster_provider=="npc:npc_zombie","unregistered monster rejected without changing selection")
     check(restored.radar_mode=="direction" and restored.fists_enabled==false,"preset restores directional radar and disabled automatic fists")
     RQ.Config.Apply(originalSettings)
     file.Delete("run_quest/presets/"..name..".json")
@@ -88,6 +93,55 @@ local function checkRadarSwitch(RQ,s,onReady)
         end)
     end)
 end
+local function checkMoreMonsters(RQ,s,onReady)
+    step(4,function()
+        local ai=RQ.Monsters.GetEntity()
+        check(IsValid(ai) and RQ.Monsters.GetStatus().ready and ai:Health()==3210,"NextBot initialization then HP override")
+        RQ.Game.Cleanup()
+        local c=table.Copy(s.config)
+        c.monster_control="player"; c.monster_provider="pill:zombie"
+        local ok,err=RQ.Monsters.Start(c,host)
+        check(ok,"selected Zombie Pill starts "..tostring(err))
+        step(0.8,function()
+            local status=RQ.Monsters.GetStatus()
+            local costume=pk_pills.getMappedEnt(host)
+            check(status.ready and status.provider==c.monster_provider and status.primaryAttack=="addon"
+                and host:Health()==3210 and IsValid(costume) and costume:GetPillForm()=="zombie","selected Pill applied with addon attack and configured HP")
+            RQ.Game.Cleanup()
+            c.monster_control="ai"; c.monster_provider="npc:npc_zombie"
+            local started,reason=RQ.Monsters.Start(c)
+            check(started,"selected Zombie NPC starts "..tostring(reason))
+            step(0.5,function()
+                local npc=RQ.Monsters.GetEntity()
+                check(IsValid(npc) and npc:GetClass()=="npc_zombie" and RQ.Monsters.GetStatus().ready and npc:Health()==3210,"selected NPC class and HP applied")
+                RQ.Game.Cleanup()
+                -- Entity:Remove finishes after this tick.
+                step(0.1,function()
+                    check(not IsValid(npc) and not IsValid(pk_pills.getMappedEnt(host)),"selected monsters cleaned up")
+                    onReady()
+                end)
+            end)
+        end)
+    end)
+end
+local function checkRunnerNight(RQ,s)
+    local c=RQ.Schema.Defaults()
+    c.placement_mode="auto"; c.monster_control="ai"; c.monster_provider="npc:npc_zombie"
+    c.lighting="night"
+    check(RQ.Game.Enable(host,c),"second round accepts selected NPC and night")
+    GAMEMODE:ShowSpare2(host)
+    GAMEMODE:ShowSpare2(bot)
+    step(6,function()
+        local status=RQ.Monsters.GetStatus()
+        check(s.phase=="active" and status.ready and status.provider==c.monster_provider
+            and RQ.Game.GetPlayer(host).role=="runner" and RQ.Environment.mode=="night","F4 runner round uses chosen AI and night")
+        s:Finish("admin_stopped",false); RQ.Game.Flush(); RQ.Game.SendSnapshot()
+        step(1.5,function()
+            check(RQ.Environment.mode=="day" and not RQ.Environment.baseline and not RQ.Monsters.GetEntity(),"day and empty monster slot restored after round")
+            finish()
+        end)
+    end)
+end
 local function start()
     local RQ=RunQuest
     host=player.GetHumans()[1]
@@ -105,6 +159,7 @@ local function start()
     local c=RQ.Schema.Defaults()
     c.placement_mode="auto"; c.cargo_count=1; c.generator_count=1; c.puzzle_levels=2
     c.monster_health=3210; c.radar_enabled=true; c.runner_hits=2; c.death_mode="special_forces"
+    c.lighting="night"
     s.config=c
     check(RQ.Map.PrepareRound(c),"automatic reachable layout")
     local valid,reason=RQ.Map.Validate(c); check(valid,"layout validation "..tostring(reason))
@@ -115,11 +170,12 @@ local function start()
         check(bp~=nil,"bot record created")
         bp.human=true -- Test-only simulation, never changes product minimum-player checks.
         s.randomIndex=function() return 1 end
-        s:Enable()
+        check(RQ.Game.Enable(host,c),"night settings enabled via host draft")
         local hp=RQ.Game.GetPlayer(host)
-        s:Ready(hp.id,CurTime()); check(s.phase=="waiting","one ready cannot start")
-        s:Ready(bp.id,CurTime()); RQ.Game.Flush()
+        GAMEMODE:ShowSpare2(host); check(s.phase=="waiting","one ready cannot start")
+        GAMEMODE:ShowSpare2(bot)
         check(s.phase=="active","all simulated participants ready starts immediately")
+        check(RQ.Environment.mode=="night" and RQ.Environment.baseline and RQ.Game.GetSnapshot(host).config.lighting=="night","F4 applies construct night profile and broadcasts night setting")
         step(3,function()
             local status=RQ.Monsters.GetStatus()
             check(status.ready and host:Health()==3210,"Pill initialization then HP override")
@@ -144,10 +200,7 @@ local function start()
             s.config.monster_control="ai"
             local ok,err=RQ.Monsters.Start(s.config)
             check(ok,"AI spawn "..tostring(err))
-            step(4,function()
-                local ai=RQ.Monsters.GetEntity()
-                check(IsValid(ai) and RQ.Monsters.GetStatus().ready and ai:Health()==3210,"NextBot initialization then HP override")
-                RQ.Game.Cleanup()
+            checkMoreMonsters(RQ,s,function()
                 -- Human becomes a runner for real Use / carry / minigame / rescue checks.
                 hp.role="runner"; hp.alive=true; hp.hitsRemaining=2
                 bp.role="observer"; bp.alive=false
@@ -208,7 +261,7 @@ local function start()
                                         check(s.phase=="ended" and hp.result=="win","last SF evacuation ends round")
                                         s.config.evacuation_duration=oldDuration
                                         persistenceAndLighting(RQ)
-                                        finish()
+                                        checkRunnerNight(RQ,s)
                                     end)
                                 end)
                             end)
