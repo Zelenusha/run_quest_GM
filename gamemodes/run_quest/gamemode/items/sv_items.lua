@@ -23,16 +23,20 @@ function Items.GiveLoadout(ply, role, config)
     local failures = {}
     ply:StripWeapons()
     ply:StripAmmo()
+    local function grant(class)
+        if ply:HasWeapon(class) then return end
+        local ok, weapon = pcall(ply.Give, ply, class)
+        if ok and IsValid(weapon) then return weapon end
+        failures[#failures + 1] = class .. ": give_failed"
+    end
     for index, entry in ipairs(type(loadout) == "table" and loadout or {}) do
         if index > 64 then failures[#failures + 1] = "loadout_limit" break end
         local class = type(entry) == "table" and entry.class or entry
         if not Items.IsAvailable(class, true) then
             failures[#failures + 1] = tostring(class) .. ": unavailable_weapon"
         else
-            local ok, weapon = pcall(ply.Give, ply, class)
-            if not ok or not IsValid(weapon) then
-                failures[#failures + 1] = class .. ": give_failed"
-            elseif type(entry) == "table" and tonumber(entry.ammo) and weapon.GetPrimaryAmmoType then
+            local weapon = grant(class)
+            if weapon and type(entry) == "table" and tonumber(entry.ammo) and weapon.GetPrimaryAmmoType then
                 local ammoType = weapon:GetPrimaryAmmoType()
                 if ammoType and ammoType >= 0 then
                     ply:GiveAmmo(math.max(0, math.min(10000, math.floor(tonumber(entry.ammo)))), ammoType, true)
@@ -40,6 +44,9 @@ function Items.GiveLoadout(ply, role, config)
             end
         end
     end
+    -- Built-in grants also apply to older presets without rewriting their custom lists.
+    if config.fists_enabled ~= false then grant("weapon_fists") end
+    if config.radar_enabled then grant("weapon_rq_radar") end
     return #failures == 0, table.concat(failures, "; ")
 end
 

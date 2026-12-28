@@ -60,6 +60,7 @@ RunQuest.Map={GetPoint=function(name) return name=="dropoff" and dropoff or Vect
 RunQuest.Objectives={GetSnapshot=function() return {} end}
 RunQuest.Items={}
 local rules=load("players/sh_rules.lua")
+local radarMath=load("radar/sh_math.lua")
 load("core/sv_game.lua")
 local G=RunQuest.Game
 local s=G.GetState(); s.phase="active"; s.roundId=1
@@ -93,6 +94,49 @@ local cargo=entity("cargo",Vector()); cargo.RQId=1
 local second=entity("cargo2",Vector()); second.RQId=2
 O.cargo={cargo,second}
 load("radar/sv_radar.lua")
+check("radar arrows follow view yaw at a fixed radius including across north",function()
+    local function expect(dx,dy,yaw,horizontal,vertical)
+        local x,y=radarMath.ScreenDirection(radarMath.Bearing(dx,dy),yaw)
+        assert(math.abs(x-horizontal)<1e-6 and math.abs(y-vertical)<1e-6)
+    end
+    expect(1,0,0,0,-1); expect(0,-100,0,1,0); expect(0,1,0,-1,0)
+    expect(-1000,0,0,0,1); expect(1000,0,90,1,0); expect(1,0,90,1,0)
+    expect(-1,0,-180,0,-1); expect(0,0,90,0,0)
+end)
+check("overlapping bearings count every target and preserve distinct nearby arrows",function()
+    local pointers,center=radarMath.Pointers({
+        {kind="cargo",bearing=-1},{kind="generator",bearing=1},{kind="generator",bearing=1},
+        {kind="monster",bearing=6},{kind="cargo"},{kind="evacuation",bearing=180},
+    })
+    assert(center==1 and #pointers==3)
+    local found={}
+    for _,p in ipairs(pointers) do found[p.bearing%360]=p end
+    assert(found[0].count==3 and table.concat(found[0].kinds,",")=="cargo,generator")
+    assert(found[6].count==1 and found[6].halfWidth<found[180].halfWidth)
+    assert(#radarMath.Pointers({})==0)
+end)
+check("direction packets cover all matching targets in range without positions or distances",function()
+    local old=s.config
+    s.config=RunQuest.Schema.Copy(old)
+    s.config.radar_mode="direction"; s.config.radar_radius=100; s.config.radar_targets={"cargo"}
+    cargo.pos,second.pos=Vector(100,0,0),Vector(20,0,0)
+    hooks.Think["RunQuest.Radar"]()
+    local packet=packets[#packets]
+    assert(packet.name=="rq_radar" and packet.data.roundId==s.roundId and packet.data.mode=="direction")
+    local targets=packet.data.targets
+    assert(#targets==2 and targets[1].id~=targets[2].id)
+    for _,target in ipairs(targets) do
+        assert(target.bearing==0 and target.kind=="cargo" and not target.pos and not target.distance)
+    end
+    cargo.pos,second.pos=Vector(100,0,1),Vector(0,0,2)
+    local vertical,status=RunQuest.Radar.GetTargets(ply)
+    assert(status=="ok" and #vertical==1 and vertical[1].id=="cargo2" and vertical[1].bearing==nil)
+    s.config.radar_targets={"evacuation"}
+    local none,empty=RunQuest.Radar.GetTargets(ply)
+    assert(#none==0 and empty=="empty")
+    s.config=old; cargo.pos,second.pos=Vector(),Vector()
+    assert(RunQuest.Radar.GetTargets(ply)[1].pos==cargo.pos)
+end)
 check("living runner can pick cargo and see radar after a nonlethal descent",function()
     local targets,status=RunQuest.Radar.GetTargets(ply)
     assert(#targets>=2 and status=="ok")
@@ -133,6 +177,54 @@ check("noclip is refused in every live phase including for admins",function()
     assert(rules.CanNoclip("preparation",true,true) and not rules.CanNoclip("preparation",false,true))
     load("players/sv_players.lua")
     ply.mode=MOVETYPE_NOCLIP; RunQuest.Players.EnforceMovement(); assert(ply.mode==MOVETYPE_WALK)
+end)
+load("items/sh_items.lua")
+load("items/sv_items.lua")
+local function equippedPlayer()
+    local owner=entity("2")
+    owner.isPlayer=true; owner.health=100
+    function owner:StripWeapons() self.grants={} end
+    function owner:StripAmmo() self.ammo=0 end
+    function owner:GiveAmmo(amount) self.ammo=self.ammo+amount end
+    function owner:HasWeapon(class) return self.grants[class]~=nil end
+    function owner:Give(class)
+        self.grants[class]=(self.grants[class] or 0)+1
+        local weapon=entity(class)
+        function weapon:GetPrimaryAmmoType() return class=="weapon_smg1" and 4 or -1 end
+        return weapon
+    end
+    return owner
+end
+check("default fists accompany both role loadouts on spawn and respawn",function()
+    local owner=equippedPlayer()
+    local config=RunQuest.Schema.Defaults()
+    list={Get=function(kind) return kind=="Weapon" and {weapon_fists={},weapon_smg1={}} or {} end}
+    assert(RunQuest.Items.GiveLoadout(owner,"runner",config))
+    assert(owner.grants.weapon_fists==1 and not owner.grants.weapon_rq_radar)
+    config.radar_enabled=true
+    for i=1,2 do
+        assert(RunQuest.Items.GiveLoadout(owner,"special_forces",config))
+        assert(owner.grants.weapon_smg1==1 and owner.ammo==90)
+        assert(owner.grants.weapon_fists==1 and owner.grants.weapon_rq_radar==1)
+    end
+    for _,role in ipairs({"monster","observer"}) do
+        local excluded=equippedPlayer()
+        RunQuest.Items.GiveLoadout(excluded,role,config)
+        assert(excluded.grants==nil)
+    end
+end)
+check("old, explicit and opt-out loadouts keep custom grants without duplicate fists or radar",function()
+    local owner=equippedPlayer()
+    local config={runner_loadout={{class="weapon_smg1",ammo=7}},radar_enabled=true}
+    local grant=RunQuest.Items.GiveLoadout
+    assert(grant(owner,"runner",config) and owner.grants.weapon_fists==1 and owner.ammo==7)
+    assert(#config.runner_loadout==1 and owner.grants.weapon_rq_radar==1)
+    config.fists_enabled=false
+    assert(grant(owner,"runner",config) and not owner.grants.weapon_fists and owner.grants.weapon_rq_radar==1)
+    config.runner_loadout={{class="weapon_fists"},{class="weapon_rq_radar"}}
+    assert(grant(owner,"runner",config) and owner.grants.weapon_fists==1)
+    config.fists_enabled=true
+    assert(grant(owner,"runner",config) and owner.grants.weapon_fists==1 and owner.grants.weapon_rq_radar==1)
 end)
 load("client/cl_spawnpicker.lua")
 MOUSE_LEFT=1

@@ -59,7 +59,9 @@ ConVar имеет имя `rq_<key>`. Снимок `RQ.Config.Get()` содерж
 | puzzle_levels, puzzle_size, puzzle_difficulty | целые / `easy`, `normal`, `hard` |
 | generator_signal | `none` / `sound` / `marker` / `both` |
 | radar_enabled, radar_radius | bool / единицы карты |
+| radar_mode | `position` (точки с расстоянием) / `direction` (только направление) |
 | radar_targets | список `cargo`, `generator`, `monster`, `evacuation` |
+| fists_enabled | bool, автоматическая выдача штатного `weapon_fists` убегающим и спецназу |
 | lighting | `day` / `night` |
 | interference_enabled, interference_strength | bool / 0..1 |
 | interference_trigger | `always` / `near_monster` / `damage` / `chase` |
@@ -121,6 +123,9 @@ ConVar имеет имя `rq_<key>`. Снимок `RQ.Config.Get()` содерж
 - `RQ.Objectives.GetTargets()` — список `{id, kind, pos, entity?, completed?}`.
 - `RQ.Environment.Apply(mode)` / `Restore()` — освещение.
 - `RQ.Radar.GetTargets(ply)` — разрешённые для радара цели в радиусе.
+- `RQ.RadarMath.Bearing(dx, dy)` возвращает мировой угол в градусах либо nil для нулевой горизонтали.
+  `ScreenDirection(bearing, viewYaw)` переводит угол в направление на экране.
+  `Pointers(targets)` группирует совпадающие указатели и отдельно считает цели в центре.
 
 Сущности заданий используют `Use` и серверную проверку расстояния / роли.
 Также проверяются активная фаза, живое состояние движка / записи и ноуклип.
@@ -140,6 +145,12 @@ ConVar имеет имя `rq_<key>`. Снимок `RQ.Config.Get()` содерж
 - `RQ.Items.GetCatalog()` — `{weapons={}, entities={}, models={}}`.
 - `RQ.Items.GiveLoadout(ply, role, config)` — выдать соответствующий набор.
 - `RQ.Items.SpawnWorld(config, layout)` / `CleanupWorld()` — предметы карты.
+
+`GiveLoadout` после выбранного оружия выдаёт «Кулаки» и радар по их флагам.
+При наличии класса в инвентаре повторно он не выдаётся. Отключение автоматической
+выдачи сохраняет явные записи наборов. Для пресетов v1 без новых полей
+используются `fists_enabled=true` и `radar_mode=position`. Оба поля входят в
+общую схему настроек, сохраняя исходные пользовательские списки.
 
 Монстр связывается с записью роли, а не только с классом сущности.
 Серверный мост предоставляет `RQ.Game.IsMonsterEntity(ent)` и
@@ -164,7 +175,13 @@ WORLD / CLIENT не создают собственный обработчик �
 
 Клиент показывает интерфейс по снимку. Общая готовность F4 обрабатывается
 серверным `GM:ShowSpare2`, а не прямым изменением клиентского состояния.
-Радар получает `rq_radar`: `{targets={{kind, pos, id}, ...}, status=string}`.
+Пакет `rq_radar` содержит `{roundId, mode, targets, status}`.
+Сервер фильтрует цели по категориям, завершению и трёхмерному радиусу.
+В режиме `position` каждая цель имеет формат `{kind, id, pos}`. В режиме
+`direction` передаётся `{kind, id, bearing?}` без координат и дальности.
+Если горизонтальные координаты совпадают, угол отсутствует. Клиент поворачивает
+стрелки относительно текущего взгляда. Устаревший roundId отбрасывается.
+У пакета предыдущего формата без mode подразумевается `position`.
 Статусы: `ok`, `empty`, `inactive`, `objectives_unavailable`, `error`.
 Ошибка одного получателя не прерывает обработку остальных. Клиент также
 распознаёт старый пакет-массив, устаревшие данные показывает как отсутствие сигнала.

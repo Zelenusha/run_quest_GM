@@ -8,6 +8,9 @@ function RQ.SendAction(action,fields)
 end
 net.Receive("rq_snapshot",function()
     local data=net.ReadTable()
+    if data.roundId~=RQ.ClientState.roundId then
+        RQ.RadarTargets={}; RQ.RadarReceivedAt=nil; RQ.RadarStatus=nil; RQ.RadarMode=nil
+    end
     if not data.catalog then data.catalog=RQ.ClientState.catalog end
     RQ.ClientState=data
     RQ.SnapshotReceivedAt=CurTime()
@@ -19,6 +22,8 @@ net.Receive("rq_notice",function()
 end)
 net.Receive("rq_radar",function()
     local data=net.ReadTable()
+    if data.roundId and data.roundId~=RQ.ClientState.roundId then return end
+    RQ.RadarMode=data.mode or "position"
     RQ.RadarTargets=data.targets or data; RQ.RadarStatus=data.status; RQ.RadarReceivedAt=CurTime()
 end)
 net.Receive("rq_cargo_feedback",function()

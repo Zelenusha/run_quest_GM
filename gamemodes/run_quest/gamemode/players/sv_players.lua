@@ -25,7 +25,6 @@ function P.Spawn(ply, record, rescued)
     ply:SetNW2String("rq_role", record.role)
     ply:SetNW2Bool("rq_bhop_enabled",record.role~="monster" and RQ.Game.GetState().config.bunnyhop_enabled==true)
     if record.role ~= "monster" and RQ.Items then RQ.Items.GiveLoadout(ply, record.role, RQ.Game.GetState().config) end
-    if record.role ~= "monster" and RQ.Game.GetState().config.radar_enabled then ply:Give("weapon_rq_radar") end
 end
 function P.Observe(ply)
     if not IsValid(ply) then return end

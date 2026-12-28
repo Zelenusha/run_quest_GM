@@ -1,0 +1,50 @@
+PASS gamemode loaded
+PASS Adam Pill and NextBot registered
+PASS automatic reachable layout
+PASS layout validation nil
+PASS simulated participant spawned
+PASS bot record created
+PASS one ready cannot start
+PASS all simulated participants ready starts immediately
+PASS Pill initialization then HP override
+PASS objective entities spawned
+PASS runner role applied to entity
+PASS actual Pill primary attack consumes one hit
+PASS explicit monster invulnerability
+PASS monster receives configured weapon damage
+PASS AI spawn nil
+PASS NextBot initialization then HP override
+PASS objectives restarted
+PASS runner has fists alongside the radar
+PASS direction radar sends both selected bearings without positions
+PASS runner switches to radar
+PASS runner can holster radar and select fists
+PASS nonlethal fall keeps runner and round active
+PASS noclip command refused in active round
+PASS forced runner noclip corrected
+PASS cargo pickup and inventory
+PASS radar targets remain available after fall and pickup
+PASS cargo dropoff increments once
+PASS generator Use opens server session
+PASS invalid puzzle does not grant progress
+PASS first generator level persists
+PASS another participant continues shared progress
+PASS server validates final puzzle and opens evacuation
+PASS evacuation dwell starts inside zone
+PASS leaving evacuation resets dwell
+PASS runner escape commits win then becomes SF
+PASS SF receives fists alongside configured weapon and radar
+PASS all runners resolved starts SF withdrawal
+PASS last SF evacuation ends round
+PASS typed configuration apply
+PASS preset JSON save and read-back
+PASS preset load
+PASS preset restores selected health
+PASS preset restores directional radar and disabled automatic fists
+PASS preset path traversal rejected
+PASS manual layout JSON round-trip
+PASS real map lighting profile applies
+PASS lighting restores baseline
+COMPLETE
+[RQ TEST CLIENT] PASS equipped radar received both bearings during viewmodel draw
+[RQ TEST CLIENT] PASS catalog received weapons=203 entities=573 models=97

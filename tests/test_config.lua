@@ -30,6 +30,23 @@ check("preset save applies and stores the edited equipment in one transaction",f
     C.Apply(S.Defaults()); assert(#C.Get().runner_loadout==0)
     assert(C.LoadPreset("equipment") and C.Get().runner_loadout[1].class=="weapon_light")
 end)
+check("radar mode persists in presets and older presets keep the positional display",function()
+    local original=assert(C.Get())
+    local draft=S.Defaults()
+    assert(draft.radar_mode=="position" and not S.Validate({radar_mode="invalid"}))
+    draft.radar_mode="direction"; draft.radar_radius=350; draft.radar_targets={"cargo","monster"}
+    draft.fists_enabled=false
+    assert(C.SavePreset("bearings",draft))
+    assert(C.Apply(S.Defaults()) and C.LoadPreset("bearings"))
+    local restored=assert(C.Get())
+    assert(restored.radar_mode=="direction" and restored.radar_radius==350 and #restored.radar_targets==2)
+    assert(restored.fists_enabled==false)
+    draft.radar_mode=nil; draft.fists_enabled=nil
+    disk["run_quest/presets/legacy.json"]=json_encode({schemaVersion=1,settings=draft})
+    assert(C.LoadPreset("legacy") and C.Get().radar_mode=="position" and C.Get().radar_radius==350)
+    assert(C.Get().fists_enabled==true)
+    assert(C.Apply(original))
+end)
 check("quoted list ConVars recover from VDF and persist independently of engine archiving",function()
     disk["run_quest/current_lists.json"]=nil
     disk["cfg/server.vdf"]=[=[

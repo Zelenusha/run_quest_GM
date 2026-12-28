@@ -82,8 +82,10 @@ concommand.Add("rq_settings",function()
                 end)
             end
         elseif f.kind=="enum" then
-            ctl=vgui.Create("DComboBox",row); ctl.RQValue=settings[f.key]
-            for _,choice in ipairs(f.choices) do ctl:AddChoice(choice,choice,choice==settings[f.key]) end
+            ctl=vgui.Create("DComboBox",row); ctl.RQValue=settings[f.key] or f.default
+            for _,choice in ipairs(f.choices) do
+                ctl:AddChoice(f.labels and f.labels[choice] or choice,choice,choice==ctl.RQValue)
+            end
             ctl.OnSelect=function(self,_,_,value) self.RQValue=value end
         elseif f.kind=="number" then
             ctl=vgui.Create("DNumberWang",row); ctl:SetMinMax(f.min,f.max); ctl:SetDecimals(f.integer and 0 or 2); ctl:SetValue(settings[f.key])
@@ -97,7 +99,7 @@ concommand.Add("rq_settings",function()
     end
     local equipment=RQ.CreateEquipmentEditor(sheet,settings)
     sheet:AddSheet("Снаряжение",equipment)
-    for _,key in ipairs({"runner_loadout","sf_loadout","world_items"}) do
+    for _,key in ipairs({"fists_enabled","runner_loadout","sf_loadout","world_items"}) do
         local valueKey=key
         controls[key]={GetRQValue=function() return equipment:GetValue(valueKey) end}
     end

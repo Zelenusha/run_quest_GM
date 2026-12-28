@@ -16,6 +16,11 @@ end
 function RQ.CreateEquipmentEditor(parent,settings)
     local panel=vgui.Create("DPanel",parent)
     local model=RQ.LoadoutEditor.new(settings,displayName)
+    local fists=vgui.Create("DCheckBoxLabel",panel)
+    fists:Dock(TOP); fists:DockMargin(8,4,8,4); fists:SetTall(24)
+    fists:SetText(RQ.Schema.ByKey.fists_enabled.label); fists:SetTextColor(ink)
+    fists:SetValue(settings.fists_enabled~=false and 1 or 0)
+    fists:SetTooltip("Дополнительно к выбранным наборам. Если снять галочку, можно добавить «Кулаки» только нужной роли.")
     local tabs=vgui.Create("DPropertySheet",panel); tabs:Dock(FILL)
     local views={}
     local loaded=false
@@ -146,7 +151,10 @@ function RQ.CreateEquipmentEditor(parent,settings)
         loaded=true; model:SetCatalog(catalog)
         for _,refresh in ipairs(views) do refresh() end
     end
-    function panel:GetValue(key) return model:GetValue(key) end
+    function panel:GetValue(key)
+        if key=="fists_enabled" then return fists:GetChecked() end
+        return model:GetValue(key)
+    end
     if RQ.ClientState.catalog then panel:SetCatalog(RQ.ClientState.catalog) end
     return panel
 end
