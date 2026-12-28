@@ -1,0 +1,42 @@
+PASS gamemode loaded
+PASS Adam Pill and NextBot registered
+PASS automatic reachable layout
+PASS layout validation nil
+PASS simulated participant spawned
+PASS bot record created
+PASS one ready cannot start
+PASS all simulated participants ready starts immediately
+PASS Pill initialization then HP override
+PASS objective entities spawned
+PASS runner role applied to entity
+PASS actual Pill primary attack consumes one hit
+PASS explicit monster invulnerability
+PASS monster receives configured weapon damage
+PASS AI spawn nil
+PASS NextBot initialization then HP override
+PASS objectives restarted
+PASS nonlethal fall keeps runner and round active
+PASS noclip command refused in active round
+PASS forced runner noclip corrected
+PASS cargo pickup and inventory
+PASS radar targets remain available after fall and pickup
+PASS cargo dropoff increments once
+PASS generator Use opens server session
+PASS invalid puzzle does not grant progress
+PASS first generator level persists
+PASS another participant continues shared progress
+PASS server validates final puzzle and opens evacuation
+PASS evacuation dwell starts inside zone
+PASS leaving evacuation resets dwell
+PASS runner escape commits win then becomes SF
+PASS all runners resolved starts SF withdrawal
+PASS last SF evacuation ends round
+PASS typed configuration apply
+PASS preset JSON save and read-back
+PASS preset load
+PASS preset restores selected health
+PASS preset path traversal rejected
+PASS manual layout JSON round-trip
+PASS real map lighting profile applies
+PASS lighting restores baseline
+COMPLETE

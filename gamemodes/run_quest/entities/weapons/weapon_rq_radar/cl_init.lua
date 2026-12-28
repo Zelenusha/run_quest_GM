@@ -2,7 +2,7 @@ include("shared.lua")
 local colors={cargo=Color(240,210,75),generator=Color(100,180,255),monster=Color(255,70,80),evacuation=Color(70,255,140)}
 function SWEP:PostDrawViewModel(vm)
     local owner=self:GetOwner()
-    if not IsValid(owner) or not RunQuest then return end
+    if not IsValid(owner) or not owner:IsPlayer() or not RunQuest or not RunQuest.ClientState then return end
     -- Physical screen plane attached to the held viewmodel, rather than a menu panel.
     local angle=owner:EyeAngles()
     local position=owner:EyePos()+angle:Forward()*21+angle:Right()*5-angle:Up()*6
@@ -24,5 +24,10 @@ function SWEP:PostDrawViewModel(vm)
     end
     surface.SetDrawColor(200,255,220); surface.DrawRect(-2,-2,4,4)
     draw.SimpleText("RADAR · "..radius,"DermaDefault",0,-85,Color(120,255,180),TEXT_ALIGN_CENTER)
+    local status=RunQuest.RadarStatus
+    local message=CurTime()-(RunQuest.RadarReceivedAt or 0)>2 and "Нет сигнала" or
+        (status=="error" or status=="objectives_unavailable") and "Ошибка данных" or
+        status=="inactive" and "Раунд не идёт" or #RunQuest.RadarTargets==0 and "Целей в радиусе нет"
+    if message then draw.SimpleText(message,"DermaDefault",0,73,Color(180,230,200),TEXT_ALIGN_CENTER) end
     cam.End3D2D()
 end

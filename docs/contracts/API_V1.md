@@ -22,6 +22,13 @@ ConVar имеет имя `rq_<key>`. Снимок `RQ.Config.Get()` содерж
 `runner_loadout`, `sf_loadout`, `world_items`, `radar_targets` (таблицы).
 Пресет JSON: `{schemaVersion=1, name=string, settings=table, layout=string?}`.
 
+Списки сохраняются отдельно в `data/run_quest/current_lists.json`:
+`{schemaVersion=1, lists={runner_loadout, sf_loadout, world_items, radar_targets}}`.
+Их ConVar служат runtime-зеркалами без `FCVAR_ARCHIVE`; `SetString` устанавливает
+полный JSON после создания. При отсутствии валидного сохранения переносится
+валидное значение соответствующего `rq_`-ключа из `cfg/server.vdf`.
+`Config.Apply` проверяет запись / чтение списков до изменения ConVar.
+
 Основные ключи:
 
 | Ключ | Тип / значения |
@@ -89,6 +96,17 @@ ConVar имеет имя `rq_<key>`. Снимок `RQ.Config.Get()` содерж
 - `RQ.Game.ObjectivesComplete()` — сигнал о выполнении выбранных заданий.
 - `RQ.Game.Escape(ply)` — завершить выдержанный отсчёт эвакуации.
 - `RQ.Game.SendSnapshot(ply?)` — синхронизация.
+- `RQ.Game.Try(where, fn)` — `xpcall` с диагностикой, возвращает `ok, result`.
+- `RQ.Game.RecordError(where, message)` — последняя ошибка с картой / фазой /
+  roundId, запись в `data/run_quest/last_error.txt` с ограничением частоты.
+
+`RQ.PlayerRules` — чистая политика `IsRunning(phase)`,
+`CanNoclip(phase, isAdmin, wantsOn)`, `CanInteract(phase, record, engineAlive, noclip)`.
+`GM:PlayerNoClip` запрещает включение в `active` / `extraction` / `withdrawal`.
+`Players.EnforceMovement` возвращает живых убегающих / спецназ из принудительного
+`MOVETYPE_NOCLIP` в `MOVETYPE_WALK`; внутреннее движение Pill не заменяет.
+`rq_debug_state` доступна администратору и показывает состояние его персонажа,
+заданий и последнюю ошибку, без списка идентификаторов участников.
 
 ## WORLD C3
 
@@ -105,6 +123,10 @@ ConVar имеет имя `rq_<key>`. Снимок `RQ.Config.Get()` содерж
 - `RQ.Radar.GetTargets(ply)` — разрешённые для радара цели в радиусе.
 
 Сущности заданий используют `Use` и серверную проверку расстояния / роли.
+Также проверяются активная фаза, живое состояние движка / записи и ноуклип.
+`Objectives.GetSnapshot` добавляет `carried`, `carryLimit`, `ready`;
+`NW2Int("rq_carried")` обновляется при изменении груза. При Lua-refresh
+сохраняются текущие сущности, конфигурация и счётчик сессий.
 Генератор хранит завершённые уровни на сервере; клиент присылает только
 линии и ID действующей сессии, не назначает себе выполнение.
 
@@ -126,7 +148,8 @@ ConVar имеет имя `rq_<key>`. Снимок `RQ.Config.Get()` содерж
 ## Сеть и CLIENT C6 / C7
 
 Имена сообщений (регистрируются LEAD): `rq_snapshot`, `rq_action`,
-`rq_notice`, `rq_puzzle_open`, `rq_puzzle_result`, `rq_radar`, `rq_lightmap`.
+`rq_notice`, `rq_puzzle_open`, `rq_puzzle_result`, `rq_radar`, `rq_lightmap`,
+`rq_catalog`, `rq_cargo_feedback`.
 `rq_action` несёт таблицу с `action`, `roundId` и данными действия.
 Действия: `puzzle_submit`, `puzzle_close`, `drop_cargo`, `request_snapshot`.
 LEAD-мост маршрутизирует запрос через `hook.Run("RunQuestAction", ply, data)`;
@@ -141,7 +164,16 @@ WORLD / CLIENT не создают собственный обработчик �
 
 Клиент показывает интерфейс по снимку. Общая готовность F4 обрабатывается
 серверным `GM:ShowSpare2`, а не прямым изменением клиентского состояния.
-Радар получает `rq_radar` с массивом `{kind, pos, id}`.
+Радар получает `rq_radar`: `{targets={{kind, pos, id}, ...}, status=string}`.
+Статусы: `ok`, `empty`, `inactive`, `objectives_unavailable`, `error`.
+Ошибка одного получателя не прерывает обработку остальных. Клиент также
+распознаёт старый пакет-массив, устаревшие данные показывает как отсутствие сигнала.
+
+`rq_cargo_feedback` — серверный пакет для владельца груза:
+`{roundId, sequence, kind, carried, delivered, total}`.
+`kind`: `picked_up`, `dropped`, `delivered`. Клиент проверяет roundId и
+монотонную sequence, обновляет счётчик и показывает уведомление; сдача
+сопровождается звуком. Сервер сразу отправляет актуальный снимок получателю.
 
 Большой каталог передаётся отдельно через `rq_catalog`: сжатый JSON порциями
 до 60 000 байт; поля `UInt32 transferId`, `UInt16 index`, `UInt16 total`,
@@ -155,6 +187,13 @@ WORLD / CLIENT не создают собственный обработчик �
 
 Клиентский `RQ.LoadoutEditor` — чистая модель трёх списков C1; обновление
 каталога не заменяет выбранные значения. `RQ.CreateEquipmentEditor` — VGUI-форма.
+`RQ.OpenSpawnPicker(kind, onPick)` открывает собственный
+`SpawnmenuContentPanel`: `kind=model|weapon|world`. Callback получает путь модели
+или класс; `false` оставляет окно открытым. Перехватываются только иконки
+внутри своего окна, включая лениво созданные. Клики выбирают запись, перетаскивание
+и контекстный спавн отключены. Поиск принадлежит окну; фиксированные хуки
+штатного Q-поиска не переназначаются. Выбранные классы / модели проходят
+обычную серверную проверку при применении настроек.
 `bunnyhop_enabled` передаётся в движение живых убегающих / спецназа как
 серверный `NW2Bool("rq_bhop_enabled")`. Монстр и наблюдатели его не получают.
 

@@ -56,6 +56,16 @@ function P.Cleanup()
     for _, body in pairs(P.bodies) do if IsValid(body) then body:Remove() end end
     P.bodies, P.rescue = {}, {}
 end
+function P.EnforceMovement()
+    local state=RQ.Game.GetState()
+    if not state:IsRunning() then return end
+    for _,ply in ipairs(player.GetAll()) do
+        local rec=RQ.Game.GetPlayer(ply)
+        if rec and rec.alive and (rec.role=="runner" or rec.role=="special_forces") and ply:GetMoveType()==MOVETYPE_NOCLIP then
+            ply:SetMoveType(MOVETYPE_WALK)
+        end
+    end
+end
 function P.TickRescue(now)
     local state = RQ.Game.GetState()
     if not state:IsRunning() or state.config.death_mode ~= "rescue" then return end

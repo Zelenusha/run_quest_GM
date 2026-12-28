@@ -28,6 +28,8 @@ function RQ.CreateEquipmentEditor(parent,settings)
         local right=vgui.Create("DPanel",content); right:Dock(FILL); right:DockPadding(6,0,6,0)
         content.PerformLayout=function(self,w) left:SetWide(math.floor(w*0.49)) end
         label(left,"Доступные предметы")
+        local native=vgui.Create("DButton",left); native:Dock(TOP); native:SetTall(34); native:DockMargin(0,0,0,5)
+        native:SetText(key=="world_items" and "Выбрать предмет из меню спавна…" or "Выбрать оружие из меню спавна…")
         local search=vgui.Create("DTextEntry",left); search:Dock(TOP); search:SetTall(30)
         search:SetPlaceholderText("Поиск по названию, аддону или классу…"); search:DockMargin(0,0,0,5)
         local categories=vgui.Create("DComboBox",left); categories:Dock(TOP); categories:SetTall(28); categories:DockMargin(0,0,0,5)
@@ -51,6 +53,14 @@ function RQ.CreateEquipmentEditor(parent,settings)
             refreshChosen(); updateAdd()
         end
         add.DoClick=addSelected
+        native.DoClick=function()
+            RQ.OpenSpawnPicker(key=="world_items" and "world" or "weapon",function(class)
+                if not IsValid(view) then return false end
+                local ok,reason=model:Add(key,class)
+                if not ok then Derma_Message(reason,"Выбор снаряжения","OK"); return false end
+                refreshChosen(); updateAdd(); return true
+            end)
+        end
         list.OnRowSelected=function(_,_,line) selected=line.RQEntry; updateAdd() end
         list.DoDoubleClick=function(_,_,line) selected=line.RQEntry; addSelected() end
         refreshList=function()

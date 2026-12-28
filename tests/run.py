@@ -42,3 +42,4 @@ def decode_json(value):
 lua.globals().json_encode = lambda value: json.dumps(from_lua(value), ensure_ascii=False)
 lua.globals().json_decode = decode_json
 lua.execute((ROOT / "tests/test_config.lua").read_text(encoding="utf-8"))
+lua.execute((ROOT / "tests/test_runtime.lua").read_text(encoding="utf-8"))

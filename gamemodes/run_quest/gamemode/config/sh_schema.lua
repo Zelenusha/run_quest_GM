@@ -109,7 +109,7 @@ function S.Validate(input)
                 end
             end
             if key == "rescue_item" then valid = valid and validClass(value) end
-            if key == "cargo_model" then valid = valid and value:match("^models/[%w_/%-%.]+%.mdl$") ~= nil and not value:find("..", 1, true) end
+            if key == "cargo_model" then valid = valid and value:match("^models/.+%.mdl$") ~= nil and not value:find("..", 1, true) and not value:find("[\\:]") end
             if valid then out[key] = S.Copy(value) else errors[#errors + 1] = "Недопустимое значение: " .. key end
         end
     end

@@ -1,10 +1,10 @@
 local RQ = RunQuest
-local O = {cargo={}, generators={}, sessions={}}
+local O = RQ.Objectives or {cargo={}, generators={}, sessions={}}
 RQ.Objectives = O
-local serial=0
 local function participant(ply)
     local p=RQ.Game and RQ.Game.GetPlayer(ply)
-    return IsValid(ply) and ply:Alive() and p and p.alive and (p.role=="runner" or p.role=="special_forces")
+    local state=RQ.Game and RQ.Game.GetState()
+    return O.config~=nil and IsValid(ply) and state and RQ.PlayerRules.CanInteract(state.phase,p,ply:Alive(),ply:GetMoveType()==MOVETYPE_NOCLIP)
 end
 local function near(ply,ent) return IsValid(ent) and ply:GetPos():DistToSqr(ent:GetPos())<=150^2 end
 local function carried(ply)
@@ -13,9 +13,23 @@ local function carried(ply)
     return out
 end
 local function slowdown(ply)
-    if IsValid(ply) then ply:SetNW2Float("rq_carry_slowdown",#carried(ply)>0 and O.config.carry_slowdown or 0) end
+    if IsValid(ply) then
+        local count=#carried(ply)
+        ply:SetNW2Int("rq_carried",count)
+        ply:SetNW2Float("rq_carry_slowdown",count>0 and O.config and O.config.carry_slowdown or 0)
+    end
+end
+local function feedback(ply,kind)
+    if not IsValid(ply) then return end
+    O.feedbackSerial=(O.feedbackSerial or 0)+1
+    net.Start("rq_cargo_feedback")
+    net.WriteTable({roundId=RQ.Game.GetState().roundId,sequence=O.feedbackSerial,kind=kind,
+        carried=#carried(ply),delivered=O.delivered or 0,total=O.config and O.config.cargo_count or 0})
+    net.Send(ply)
+    RQ.Game.SendSnapshot(ply)
 end
 function O.DropCargo(ply)
+    local count=#carried(ply)
     for _,ent in ipairs(carried(ply)) do
         ent.RQCarrier=nil
         ent:SetNoDraw(false); ent:SetSolid(SOLID_VPHYSICS)
@@ -25,16 +39,24 @@ function O.DropCargo(ply)
     end
     if IsValid(ply) then ply:DropObject() end
     slowdown(ply)
+    if count>0 then feedback(ply,"dropped") end
 end
 function O.UseCargo(ent,ply)
     if not participant(ply) or not near(ply,ent) or ent.RQDelivered or IsValid(ent.RQCarrier) then return end
-    if #carried(ply)>=O.config.carry_limit or (O.config.carry_mode=="hands" and #carried(ply)>0) then return end
+    if #carried(ply)>=O.config.carry_limit or (O.config.carry_mode=="hands" and #carried(ply)>0) then
+        if (ply.RQNextCargoNotice or 0)<=CurTime() then
+            ply.RQNextCargoNotice=CurTime()+1.5
+            RQ.Game.Notice(ply,"Инвентарь заполнен. Сначала сдайте или сбросьте переносимый предмет.")
+        end
+        return
+    end
     ent.RQCarrier=ply
     if O.config.carry_mode=="inventory" then
         ent:SetNoDraw(true); ent:SetSolid(SOLID_NONE)
         local phys=ent:GetPhysicsObject(); if IsValid(phys) then phys:EnableMotion(false) end
     else ply:PickupObject(ent); ent.RQPickTime=CurTime() end
     slowdown(ply)
+    feedback(ply,"picked_up")
 end
 local function boardFor(ent)
     if not ent.RQBoard then ent.RQBoard=RQ.Puzzle.Generate(O.config.puzzle_size,O.config.puzzle_difficulty,
@@ -46,8 +68,8 @@ function O.UseGenerator(ent,ply)
     if ent.RQUser and IsValid(ent.RQUser) and ent.RQUser~=ply then return end
     local previous=O.sessions[ply]
     if previous and IsValid(previous.ent) then previous.ent.RQUser=nil; previous.ent:SetNW2Bool("rq_signalling",false) end
-    serial=serial+1
-    local id=tostring(RQ.Game.GetState().roundId)..":"..serial
+    O.sessionSerial=(O.sessionSerial or 0)+1
+    local id=tostring(RQ.Game.GetState().roundId)..":"..O.sessionSerial
     O.sessions[ply]={id=id,ent=ent,level=ent.RQCompleted,expires=CurTime()+180}
     ent.RQUser=ply
     ent:SetNW2Bool("rq_signalling",true)
@@ -120,18 +142,21 @@ function O.Start(config)
     return true
 end
 function O.Cleanup()
-    for _,ply in ipairs(player.GetAll()) do ply:SetNW2Float("rq_carry_slowdown",0) end
+    for _,ply in ipairs(player.GetAll()) do ply:SetNW2Float("rq_carry_slowdown",0); ply:SetNW2Int("rq_carried",0) end
     for _,group in ipairs({O.cargo,O.generators}) do for _,ent in ipairs(group) do if IsValid(ent) then ent:Remove() end end end
     O.cargo,O.generators,O.sessions,O.config={}, {}, {}, nil
 end
 function O.GetSnapshot(ply)
+    local config=O.config or (RQ.Game and RQ.Game.GetState().config) or {}
     local complete=0
     for _,ent in ipairs(O.generators) do if IsValid(ent) and O.config and ent.RQCompleted>=O.config.puzzle_levels then complete=complete+1 end end
-    return {delivered=O.delivered or 0,cargoTotal=O.config and O.config.cargo_count or 0,generatorsDone=complete,
-        generatorTotal=O.config and O.config.generator_count or 0,carried=IsValid(ply) and #carried(ply) or 0}
+    return {delivered=O.delivered or 0,cargoTotal=config.cargo_count or 0,generatorsDone=complete,
+        generatorTotal=config.generator_count or 0,carried=IsValid(ply) and #carried(ply) or 0,
+        ready=O.config~=nil,carryLimit=config.carry_limit or 0}
 end
 function O.GetTargets()
     local out={}
+    if not O.config then return out end
     for _,ent in ipairs(O.cargo) do
         if IsValid(ent) and not ent.RQDelivered then out[#out+1]={id="cargo"..ent.RQId,kind="cargo",pos=IsValid(ent.RQCarrier) and ent.RQCarrier:GetPos() or ent:GetPos(),entity=ent} end
     end
@@ -140,7 +165,7 @@ function O.GetTargets()
     end
     return out
 end
-hook.Add("Think","RunQuest.ObjectivesTick",function()
+function O.Tick()
     if not O.config or not RQ.Game.GetState():IsRunning() then return end
     if (O.nextTick or 0)>CurTime() then return end
     O.nextTick=CurTime()+0.2
@@ -157,10 +182,11 @@ hook.Add("Think","RunQuest.ObjectivesTick",function()
             local ply=ent.RQCarrier
             if not participant(ply) then O.DropCargo(ply)
             elseif dropoff and ply:GetPos():DistToSqr(dropoff)<=96^2 then
-                ent.RQDelivered=true; ent.RQCarrier=nil; ent:Remove(); O.delivered=O.delivered+1; slowdown(ply); O.CheckComplete()
+                ent.RQDelivered=true; ent.RQCarrier=nil; ent:Remove(); O.delivered=O.delivered+1; slowdown(ply)
+                feedback(ply,"delivered"); O.CheckComplete()
                 if not O.config then return end
             elseif O.config.carry_mode=="hands" and CurTime()>(ent.RQPickTime or 0)+0.4 and not ent:IsPlayerHolding() then
-                ent.RQCarrier=nil; slowdown(ply)
+                ent.RQCarrier=nil; slowdown(ply); feedback(ply,"dropped")
             end
         end
     end
@@ -171,4 +197,7 @@ hook.Add("Think","RunQuest.ObjectivesTick",function()
             ent:EmitSound("ambient/machines/machine3.wav",75,95,0.65)
         end
     end
+end
+hook.Add("Think","RunQuest.ObjectivesTick",function()
+    if RQ.Game and RQ.Game.Try then RQ.Game.Try("objectives_tick",O.Tick) end
 end)

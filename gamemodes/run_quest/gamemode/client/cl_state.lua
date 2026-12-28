@@ -1,6 +1,6 @@
 local RQ=RunQuest
-RQ.ClientState={phase="preparation",players={},config=RQ.Schema.Defaults(),objectives={}}
-RQ.RadarTargets={}
+RQ.ClientState=RQ.ClientState or {phase="preparation",players={},config=RQ.Schema.Defaults(),objectives={}}
+RQ.RadarTargets=RQ.RadarTargets or {}
 function RQ.SendAction(action,fields)
     local data=fields or {}
     data.action=action; data.roundId=RQ.ClientState.roundId or 0
@@ -17,7 +17,20 @@ net.Receive("rq_notice",function()
     local data=net.ReadTable()
     chat.AddText(Color(100,220,180),"[Run Quest] ",color_white,tostring(data.message or ""))
 end)
-net.Receive("rq_radar",function() RQ.RadarTargets=net.ReadTable(); RQ.RadarReceivedAt=CurTime() end)
+net.Receive("rq_radar",function()
+    local data=net.ReadTable()
+    RQ.RadarTargets=data.targets or data; RQ.RadarStatus=data.status; RQ.RadarReceivedAt=CurTime()
+end)
+net.Receive("rq_cargo_feedback",function()
+    local data=net.ReadTable()
+    if data.roundId~=RQ.ClientState.roundId or type(data.sequence)~="number" then return end
+    local previous=RQ.CargoFeedback
+    if previous and previous.roundId==data.roundId and data.sequence<=previous.sequence then return end
+    data.expires=CurTime()+3; RQ.CargoFeedback=data
+    RQ.ClientState.objectives.carried=data.carried or 0
+    RQ.ClientState.objectives.delivered=data.delivered or 0
+    if data.kind=="delivered" then surface.PlaySound("buttons/button9.wav") end
+end)
 local catalogTransfer
 net.Receive("rq_catalog",function()
     local id,index,total,length=net.ReadUInt(32),net.ReadUInt(16),net.ReadUInt(16),net.ReadUInt(16)

@@ -67,7 +67,20 @@ concommand.Add("rq_settings",function()
                 for _,kind in ipairs({"cargo","generator","monster","evacuation"}) do if checkboxes[kind]:GetChecked() then out[#out+1]=kind end end
                 return out
             end
-        elseif f.kind=="boolean" then ctl=vgui.Create("DCheckBox",row); ctl:SetValue(settings[f.key] and 1 or 0)
+        elseif f.kind=="boolean" then
+            ctl=vgui.Create("DCheckBox",row); ctl:SetSize(20,20); ctl:SetPos(2,28)
+            ctl:SetValue(settings[f.key] and 1 or 0)
+        elseif f.key=="cargo_model" then
+            local holder=vgui.Create("DPanel",row); holder:Dock(FILL)
+            local pick=vgui.Create("DButton",holder); pick:Dock(RIGHT); pick:SetWide(155); pick:SetText("Выбрать проп…")
+            ctl=vgui.Create("DTextEntry",holder); ctl:Dock(FILL); ctl:SetValue(settings[f.key]); ctl:SetEditable(false)
+            local input=ctl
+            pick.DoClick=function()
+                RQ.OpenSpawnPicker("model",function(path)
+                    if not IsValid(input) then return false end
+                    input:SetValue(path); return true
+                end)
+            end
         elseif f.kind=="enum" then
             ctl=vgui.Create("DComboBox",row); ctl.RQValue=settings[f.key]
             for _,choice in ipairs(f.choices) do ctl:AddChoice(choice,choice,choice==settings[f.key]) end
@@ -78,7 +91,8 @@ concommand.Add("rq_settings",function()
             ctl=vgui.Create("DTextEntry",row)
             if f.kind=="list" then ctl:SetMultiline(true); ctl:SetValue(util.TableToJSON(settings[f.key],true)) else ctl:SetValue(settings[f.key]) end
         end
-        ctl:Dock(FILL); controls[f.key]=ctl
+        if f.kind~="boolean" and f.key~="cargo_model" then ctl:Dock(FILL) end
+        controls[f.key]=ctl
         end
     end
     local equipment=RQ.CreateEquipmentEditor(sheet,settings)

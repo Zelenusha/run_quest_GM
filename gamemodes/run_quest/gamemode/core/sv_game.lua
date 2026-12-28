@@ -5,12 +5,13 @@ if previous then
     G.monsterEntities=previous.monsterEntities or {}
     G.evacuation=previous.evacuation or {}
     G.startedId=previous.startedId
+    G.lastError=previous.lastError
 end
 RQ.Game = G
 local config = RQ.Config.Get() or RQ.Schema.Defaults()
 local state = previous and previous.GetState() or RQ.Round.new(config)
 setmetatable(state,RQ.Round)
-for _, name in ipairs({"rq_snapshot", "rq_action", "rq_notice", "rq_puzzle_open", "rq_puzzle_result", "rq_radar", "rq_lightmap", "rq_catalog"}) do util.AddNetworkString(name) end
+for _, name in ipairs({"rq_snapshot", "rq_action", "rq_notice", "rq_puzzle_open", "rq_puzzle_result", "rq_radar", "rq_lightmap", "rq_catalog", "rq_cargo_feedback"}) do util.AddNetworkString(name) end
 function G.PlayerId(ply) return ply:IsBot() and ("bot:"..ply:UserID()) or ply:SteamID64() end
 function G.GetState() return state end
 function G.GetPlayer(ply) return IsValid(ply) and state.players[G.PlayerId(ply)] or nil end
@@ -20,11 +21,15 @@ end
 function G.IsTransitioning(ply) return RQ.Players.transitioning[ply] == true or G.cleaning == true end
 function G.RegisterMonsterEntity(ent) if IsValid(ent) then G.monsterEntities[ent] = true end end
 function G.IsMonsterEntity(ent)
-    if not IsValid(ent) then return false end
-    if G.monsterEntities[ent] then return true end
-    if ent:IsPlayer() then local p=G.GetPlayer(ent); return p and p.role == "monster" or false end
-    local owner=ent:GetOwner()
-    return IsValid(owner) and owner:IsPlayer() and G.IsMonsterEntity(owner) or false
+    local visited={}
+    while IsValid(ent) and not visited[ent] do
+        visited[ent]=true
+        if G.monsterEntities[ent] then return true end
+        if ent:IsPlayer() then local p=G.GetPlayer(ent); return p and p.role=="monster" or false end
+        if ent.IsWorld and ent:IsWorld() then return false end
+        ent=ent.GetOwner and ent:GetOwner() or nil
+    end
+    return false
 end
 function G.Notice(ply, message)
     if not message then return end
@@ -32,27 +37,40 @@ function G.Notice(ply, message)
     net.Start("rq_notice"); net.WriteTable({message=tostring(message)})
     if IsValid(ply) then net.Send(ply) else net.Broadcast() end
 end
+function G.RecordError(where,message)
+    G.lastError={where=where,message=tostring(message),roundId=state.roundId,phase=state.phase,map=game.GetMap()}
+    if (G.nextErrorLog or 0)>CurTime() then return end
+    G.nextErrorLog=CurTime()+3
+    file.CreateDir("run_quest")
+    file.Write("run_quest/last_error.txt",util.TableToJSON(G.lastError,true) or tostring(message))
+    ErrorNoHalt("[Run Quest] "..where..": "..tostring(message).."\n")
+end
+function G.Try(where,fn)
+    local ok,result=xpcall(fn,debug.traceback)
+    if not ok then pcall(G.RecordError,where,result) end
+    return ok,result
+end
 local function safe(module, method, ...)
     if not module or not module[method] then return true end
     local ok, a, b = pcall(module[method], ...)
-    if not ok then ErrorNoHalt("[Run Quest] "..method..": "..tostring(a).."\n"); G.Notice(nil, method..": "..tostring(a)); return false end
+    if not ok then G.RecordError(method,a); G.Notice(nil, method..": "..tostring(a)); return false end
     if a == false then G.Notice(nil, b or (method..": ошибка")) end
     return a, b
 end
 function G.Cleanup()
     G.cleaning = true
-    safe(RQ.Monsters, "Cleanup")
-    safe(RQ.Objectives, "Cleanup")
-    safe(RQ.Items, "CleanupWorld")
-    safe(RQ.Map, "CleanupRound")
-    safe(RQ.Environment, "Restore")
-    RQ.Players.Cleanup()
+    G.Try("cleanup",function()
+        safe(RQ.Monsters, "Cleanup")
+        safe(RQ.Objectives, "Cleanup")
+        safe(RQ.Items, "CleanupWorld")
+        safe(RQ.Map, "CleanupRound")
+        safe(RQ.Environment, "Restore")
+        RQ.Players.Cleanup()
+    end)
     G.monsterEntities, G.evacuation = {}, {}
     G.cleaning = nil
 end
-function G.Flush()
-    if G.flushing then return end
-    G.flushing = true
+local function applyEvents()
     local pending = {}
     for _, event in ipairs(state:DrainEvents()) do
         if event.type == "role_changed" or event.type == "player_respawn" then
@@ -86,7 +104,12 @@ function G.Flush()
         safe(RQ.Items, "SpawnWorld", state.config, RQ.Map and RQ.Map.GetLayout())
         safe(RQ.Objectives, "Start", state.config)
     end
-    G.flushing = nil
+end
+function G.Flush()
+    if G.flushing then return end
+    G.flushing=true
+    G.Try("round_events",applyEvents)
+    G.flushing=nil
 end
 function G.ObjectivesComplete() state:CompleteObjectives(); G.Flush(); G.SendSnapshot() end
 function G.Escape(ply)
@@ -209,6 +232,18 @@ concommand.Add("rq_stop",function(ply)
     if state:IsRunning() then state:Finish("admin_stopped",false); G.Flush() else G.Cleanup() end
     state.enabled=false; state:SetPhase("preparation","admin_stopped"); G.Flush(); G.SendSnapshot()
 end)
+concommand.Add("rq_debug_state",function(ply)
+    if not admin(ply) then return end
+    local p=G.GetPlayer(ply)
+    local report={map=game.GetMap(),phase=state.phase,roundId=state.roundId,role=p and p.role,
+        recordedAlive=p and p.alive,entityAlive=IsValid(ply) and ply:Alive(),
+        moveType=IsValid(ply) and ply:GetMoveType(),objectivesReady=RQ.Objectives and RQ.Objectives.config~=nil,
+        lastError=G.lastError}
+    local ok,snapshot=pcall(RQ.Objectives.GetSnapshot,ply)
+    if ok then report.objectives=snapshot else report.objectivesError=tostring(snapshot) end
+    local text=util.TableToJSON(report,true) or "Run Quest: diagnostic encoding failed"
+    if IsValid(ply) then ply:PrintMessage(HUD_PRINTCONSOLE,text.."\n") else print(text) end
+end)
 net.Receive("rq_action",function(bits,ply)
     if bits > 262144 then return end
     local now=CurTime()
@@ -252,6 +287,7 @@ hook.Add("Think","RunQuest.Tick",function()
         G.aiRespawn=nil
     end
     if state:IsRunning() then
+        RQ.Players.EnforceMovement()
         RQ.Players.TickRescue(now)
         local pos=RQ.Map and RQ.Map.GetPoint("evacuation")
         for _,ply in ipairs(player.GetHumans()) do
